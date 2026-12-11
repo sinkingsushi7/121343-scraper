@@ -302,16 +302,26 @@ def is_prestigious(text: str) -> bool:
     return bool(_PRESTIGE_RE.search(text))
 
 
-def people_in(text: str, people: list[str] | None) -> list[str]:
-    """Names from the follow list that appear in the text."""
-    return [p for p in people or []
-            if re.search(r"(?<![a-z])" + re.escape(p) + r"(?![a-z])", text, re.I)]
+def people_in(text: str, people: list[str] | dict[str, list[str]] | None) -> list[str]:
+    """Names from the follow list that appear in the text. `people` is a list
+    of names, or {name: [name, other spellings...]}."""
+    if not people:
+        return []
+    if not isinstance(people, dict):
+        people = {p: [p] for p in people}
+    found = []
+    for name, variants in people.items():
+        for v in variants:
+            if re.search(r"(?<![a-z])" + re.escape(v) + r"(?![a-z])", text, re.I):
+                found.append(name)
+                break
+    return found
 
 
 def classify(title: str, summary: str = "", *, default_kind: str = "blog",
              source_topics: list[str] | None = None,
              default_region: str | None = None, url: str = "",
-             people: list[str] | None = None,
+             people: list[str] | dict[str, list[str]] | None = None,
              source_people: list[str] | None = None) -> Tags:
     """Tag one item. The title counts double when scoring.
 

@@ -29,24 +29,13 @@ max_age_days = 180      # skip feed posts older than this
 refresh_hours = 12      # background refresh while `python -m radar serve` runs (0 = off)
 delay_seconds = 1.0     # pause between two requests to the same site
 respect_robots_txt = true
+people_file = "people.csv"
 
-# People whose names get a badge wherever they appear (talks, papers, posts,
-# fellowships they lead). To follow someone's own writing, also add their blog
-# or Substack as a source below with `authors = ["Their Name"]`.
-[people]
-names = [
-  # Law & economics, antitrust and regulation
-  "Eric Posner", "Cass Sunstein", "Lawrence Solum", "Ariel Ezrachi", "Maurice Stucke",
-  "Anu Bradford", "Lina Khan", "Tim Wu", "Luigi Zingales", "Jean Tirole",
-  # AI, law and governance
-  "Gillian Hadfield", "Ryan Calo", "Frank Pasquale", "Margot Kaminski", "Lawrence Lessig",
-  "Arvind Narayanan", "Sayash Kapoor", "Daron Acemoglu", "Joshua Gans", "Avi Goldfarb", "Ajay Agrawal",
-  # Game theory and market design
-  "Alvin Roth", "Paul Milgrom", "Eric Maskin", "Tim Roughgarden", "Ariel Rubinstein", "Kevin Bryan",
-  # India
-  "Ajay Shah", "Shruti Rajagopalan", "Pranay Kotasthane", "Rahul Matthan", "Apar Gupta",
-  "Smriti Parsheera", "Malavika Raghavan",
-]
+# People: the directory of scholars lives in people.csv (open it in Excel or
+# Google Sheets). Anyone listed there who is mentioned in an item gets a badge.
+# You can also list extra names here:
+# [people]
+# names = ["Someone Else"]
 
 # --------------------------------------------------------------------------
 # Calls for papers

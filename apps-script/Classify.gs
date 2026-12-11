@@ -134,10 +134,19 @@ function extractDates(text) {
   return out;
 }
 
+/** Names that appear in the text. people: list of names, or {name: [name, other spellings]}. */
 function peopleIn(text, people) {
-  return (people || []).filter(function (p) {
-    var re = new RegExp('(^|[^a-z])' + p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![a-z])', 'i');
-    return re.test(text);
+  if (!people) return [];
+  if (Array.isArray(people)) {
+    var m = {};
+    people.forEach(function (p) { m[p] = [p]; });
+    people = m;
+  }
+  return Object.keys(people).filter(function (name) {
+    return people[name].some(function (v) {
+      var re = new RegExp('(^|[^a-z])' + v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![a-z])', 'i');
+      return re.test(text);
+    });
   });
 }
 

@@ -1,13 +1,81 @@
 {% extends "base.html" %}
 {% block title %}People · LEAG Radar{% endblock %}
 {% block body %}
-<h2>People you follow</h2>
-<p class="muted">Items that mention one of these names, or come from their own blogs, get a badge and rank
-higher. Edit the <code>[people]</code> list in <code>sources.toml</code> to change it, then restart.
-To follow someone's own writing, add their blog or Substack feed as a source with <code>authors = ["Their Name"]</code>.</p>
-<ul class="people">
-{% for name, n in rows %}
-  <li><a href="{{ url_for('index', person=name, upcoming=0) }}">{{ name }}</a> <span class="muted">{{ n }} item{{ '' if n == 1 else 's' }}</span></li>
-{% endfor %}
-</ul>
+<h2>People in law, economics, AI and game theory</h2>
+<p class="muted">{{ total }} people. When an item mentions someone you follow, or comes from their own blog,
+it gets a 👤 badge and ranks higher. Click a name to see everything found about them.
+The list lives in <code>people.csv</code>, which you can edit in Excel or Google Sheets. People you add below are
+kept in the database. Affiliations were last checked in 2025, and people move: tell the file when they do.</p>
+
+<form class="filters" method="get" action="{{ url_for('people') }}">
+  <input type="search" name="q" value="{{ a.get('q','') }}" placeholder="Search names, institutions, research focus…">
+  <select name="field"><option value="">All fields</option>
+    {% for k, label in TOPICS.items() %}<option value="{{ k }}" {% if a.get('field') == k %}selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  <select name="institution"><option value="">All institutions</option>
+    {% for i in institutions %}<option {% if a.get('institution') == i %}selected{% endif %}>{{ i }}</option>{% endfor %}
+  </select>
+  <select name="country"><option value="">All countries</option>
+    {% for c in countries %}<option {% if a.get('country') == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
+  </select>
+  <select name="following">
+    <option value="">Followed or not</option>
+    <option value="1" {% if a.get('following') == '1' %}selected{% endif %}>Following</option>
+    <option value="0" {% if a.get('following') == '0' %}selected{% endif %}>Not following</option>
+  </select>
+  <button type="submit">Apply</button>
+  <a class="muted" href="{{ url_for('people') }}">Reset</a>
+</form>
+
+<p class="meta">{{ rows|length }} shown</p>
+<table class="sources people-table">
+  <thead><tr><th>Name</th><th>Institution</th><th>Fields</th><th>Research focus</th><th>Items</th><th>Look up</th><th></th></tr></thead>
+  <tbody>
+  {% for p in rows %}
+  <tr class="{% if not p.following %}off{% endif %}">
+    <td><a href="{{ url_for('index', person=p.name, upcoming=0) }}"><b>{{ p.name }}</b></a>
+      {% if not p.auto_match %}<span class="muted" title="Common name: not matched automatically in news and posts">*</span>{% endif %}</td>
+    <td>{{ p.institution or '—' }}{% if p.country %}<br><span class="muted">{{ p.country }}</span>{% endif %}</td>
+    <td>{% for t in p.fields %}<span class="tag topic-{{ t }}">{{ TOPICS[t] }}</span> {% endfor %}</td>
+    <td>{{ p.focus }}</td>
+    <td>{{ p.mentions }}</td>
+    <td class="links">
+      <a href="https://scholar.google.com/scholar?q={{ ('author:"' ~ p.name ~ '"')|urlencode }}" target="_blank" rel="noopener">Scholar</a>
+      <a href="https://www.google.com/search?q={{ (p.name ~ ' ' ~ p.institution)|urlencode }}" target="_blank" rel="noopener">Web</a>
+    </td>
+    <td>
+      <form method="post" action="{{ url_for('people_follow') }}">
+        <input type="hidden" name="name" value="{{ p.name }}">
+        <input type="hidden" name="value" value="{{ 0 if p.following else 1 }}">
+        <input type="hidden" name="next" value="{{ request.full_path }}">
+        <button>{{ "Following" if p.following else "Follow" }}</button>
+      </form>
+      {% if p.origin == 'manual' %}
+      <form method="post" action="{{ url_for('people_delete') }}" onsubmit="return confirm('Remove {{ p.name }}?')">
+        <input type="hidden" name="name" value="{{ p.name }}"><button class="danger">Remove</button>
+      </form>
+      {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p class="muted">* Common name, so it is not matched automatically. Only items from their own blog are badged.</p>
+
+<h3>Add a person</h3>
+<form method="post" action="{{ url_for('people_add') }}" class="add">
+  <div class="grid">
+    <label>Name <input name="name" required></label>
+    <label>Institution <input name="institution"></label>
+    <label>Country <input name="country"></label>
+  </div>
+  <label>Research focus <input name="focus" placeholder="e.g. Algorithmic collusion; digital markets"></label>
+  <label>Other spellings, separated by ; <input name="aliases" placeholder="e.g. Al Roth; A. E. Roth"></label>
+  <div class="chips">Fields:
+    {% for key, label in TOPICS.items() %}
+    <label class="chip topic-{{ key }}"><input type="checkbox" name="field" value="{{ key }}"> {{ label }}</label>
+    {% endfor %}
+  </div>
+  <button type="submit">Add person</button>
+</form>
 {% endblock %}

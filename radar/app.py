@@ -23,8 +23,8 @@ def create_app(cfg: dict | None = None) -> Flask:
                     KIND_GROUPS=classify.KIND_GROUPS, REGIONS=classify.REGION_LABELS,
                     today=date.today().isoformat(), status=scrape.status)
 
-    def people_list() -> list[str]:
-        return cfg.get("people", {}).get("names", [])
+    def people_list() -> dict[str, list[str]]:
+        return db.people_matchers()
 
     def filters_from_request() -> dict:
         a = request.args
@@ -93,10 +93,56 @@ def create_app(cfg: dict | None = None) -> Flask:
 
     @app.get("/people")
     def people():
-        """The people you follow, with how many stored items mention each."""
-        rows = [(name, len(db.query(person=name, upcoming=False, limit=5000)))
-                for name in people_list()]
-        return render_template("people.html", rows=rows)
+        """Directory of people in the field, with how many items mention each."""
+        a = request.args
+        q = a.get("q", "").strip().lower()
+        field = a.get("field", "")
+        inst = a.get("institution", "")
+        country = a.get("country", "")
+        following = a.get("following", "")
+        everyone = db.people()
+        counts = db.mention_counts()
+        rows = []
+        for p in everyone:
+            hay = " ".join([p["name"], p["institution"], p["focus"], *p["aliases"]]).lower()
+            if q and q not in hay:
+                continue
+            if field and field not in p["fields"]:
+                continue
+            if inst and p["institution"] != inst:
+                continue
+            if country and p["country"] != country:
+                continue
+            if following == "1" and not p["following"]:
+                continue
+            if following == "0" and p["following"]:
+                continue
+            rows.append({**p, "mentions": counts.get(p["name"], 0)})
+        institutions = sorted({p["institution"] for p in everyone if p["institution"]})
+        countries = sorted({p["country"] for p in everyone if p["country"]})
+        return render_template("people.html", rows=rows, total=len(everyone),
+                               institutions=institutions, countries=countries, a=a)
+
+    @app.post("/people/follow")
+    def people_follow():
+        db.set_following(request.form.get("name", ""), request.form.get("value") == "1")
+        return redirect(request.form.get("next") or url_for("people"))
+
+    @app.post("/people/add")
+    def people_add():
+        f = request.form
+        name = f.get("name", "").strip()
+        if name:
+            split = lambda v: [x.strip() for x in v.split(";") if x.strip()]
+            db.add_person(name, f.get("institution", "").strip(), f.get("country", "").strip(),
+                          [t for t in f.getlist("field") if t in classify.TOPIC_LABELS],
+                          f.get("focus", "").strip(), split(f.get("aliases", "")))
+        return redirect(url_for("people", q=name))
+
+    @app.post("/people/delete")
+    def people_delete():
+        db.delete_person(request.form.get("name", ""))
+        return redirect(url_for("people"))
 
     @app.post("/refresh")
     def refresh():

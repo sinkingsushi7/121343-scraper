@@ -34,6 +34,17 @@ CREATE TABLE IF NOT EXISTS items (
     people      TEXT DEFAULT '[]'
 );
 CREATE INDEX IF NOT EXISTS items_title_key ON items(title_key);
+CREATE TABLE IF NOT EXISTS people (
+    name        TEXT PRIMARY KEY,
+    institution TEXT DEFAULT '',
+    country     TEXT DEFAULT '',
+    fields      TEXT DEFAULT '[]',
+    focus       TEXT DEFAULT '',
+    aliases     TEXT DEFAULT '[]',
+    auto_match  INTEGER DEFAULT 1,
+    following   INTEGER DEFAULT 1,
+    origin      TEXT DEFAULT 'csv'
+);
 CREATE TABLE IF NOT EXISTS sources (
     name        TEXT PRIMARY KEY,
     last_run    TEXT,
@@ -190,6 +201,72 @@ class DB:
         sql += f" ORDER BY {order} LIMIT ?"
         args.append(limit)
         return [_row(r) for r in self.conn.execute(sql, args)]
+
+    # ---- people ---------------------------------------------------------- #
+    def sync_people(self, rows: list[dict]) -> None:
+        """Load the people file. Rows added on the website are left alone, and
+        so is each person's following setting. People removed from the file
+        are removed here too."""
+        names = set()
+        for r in rows:
+            names.add(r["name"])
+            self.conn.execute(
+                """INSERT INTO people (name, institution, country, fields, focus, aliases,
+                   auto_match, origin) VALUES (?, ?, ?, ?, ?, ?, ?, 'csv')
+                   ON CONFLICT(name) DO UPDATE SET institution = excluded.institution,
+                   country = excluded.country, fields = excluded.fields, focus = excluded.focus,
+                   aliases = excluded.aliases, auto_match = excluded.auto_match
+                   WHERE people.origin = 'csv'""",
+                (r["name"], r.get("institution", ""), r.get("country", ""),
+                 json.dumps(r.get("fields", [])), r.get("focus", ""),
+                 json.dumps(r.get("aliases", [])), int(r.get("auto_match", True))),
+            )
+        for (name,) in self.conn.execute("SELECT name FROM people WHERE origin = 'csv'").fetchall():
+            if name not in names:
+                self.conn.execute("DELETE FROM people WHERE name = ?", (name,))
+        self.conn.commit()
+
+    def add_person(self, name: str, institution: str = "", country: str = "",
+                   fields: list[str] | None = None, focus: str = "",
+                   aliases: list[str] | None = None) -> None:
+        self.conn.execute(
+            """INSERT INTO people (name, institution, country, fields, focus, aliases, origin)
+               VALUES (?, ?, ?, ?, ?, ?, 'manual')
+               ON CONFLICT(name) DO UPDATE SET institution = excluded.institution,
+               country = excluded.country, fields = excluded.fields, focus = excluded.focus,
+               aliases = excluded.aliases""",
+            (name, institution, country, json.dumps(fields or []), focus, json.dumps(aliases or [])),
+        )
+        self.conn.commit()
+
+    def delete_person(self, name: str) -> None:
+        self.conn.execute("DELETE FROM people WHERE name = ? AND origin = 'manual'", (name,))
+        self.conn.commit()
+
+    def set_following(self, name: str, value: bool) -> None:
+        self.conn.execute("UPDATE people SET following = ? WHERE name = ?", (int(value), name))
+        self.conn.commit()
+
+    def people(self) -> list[dict]:
+        out = []
+        for r in self.conn.execute("SELECT * FROM people ORDER BY name"):
+            d = dict(r)
+            d["fields"] = json.loads(d["fields"] or "[]")
+            d["aliases"] = json.loads(d["aliases"] or "[]")
+            out.append(d)
+        return out
+
+    def people_matchers(self) -> dict[str, list[str]]:
+        """{name: [name, alias, ...]} for everyone followed and safe to match."""
+        return {p["name"]: [p["name"], *p["aliases"]]
+                for p in self.people() if p["following"] and p["auto_match"]}
+
+    def mention_counts(self) -> dict[str, int]:
+        counts: dict[str, int] = {}
+        for (people,) in self.conn.execute("SELECT people FROM items WHERE hidden = 0"):
+            for name in json.loads(people or "[]"):
+                counts[name] = counts.get(name, 0) + 1
+        return counts
 
     def sources(self) -> list[dict]:
         return [dict(r) for r in self.conn.execute("SELECT * FROM sources ORDER BY name")]

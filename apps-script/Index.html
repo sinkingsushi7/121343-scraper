@@ -51,6 +51,7 @@
   <b>LEAG Radar</b><span class="tag">Law · Economics · AI · Game theory</span>
   <nav>
     <button onclick="show('list')">Opportunities</button>
+    <button onclick="show('people')">People</button>
     <button onclick="show('add')">Add by hand</button>
     <button onclick="show('sources')">Sources</button>
     <button id="refresh" onclick="refresh()">Refresh now</button>
@@ -100,6 +101,34 @@
     </form>
   </section>
 
+  <section id="view-people" style="display:none">
+    <h2>People in law, economics, AI and game theory</h2>
+    <p class="muted">When an item mentions someone you follow, or comes from their own blog, it gets a 👤 badge
+      and ranks higher. The directory is in People.gs. Affiliations were last checked in 2025, and people move.</p>
+    <div class="panel">
+      <input type="search" id="pq" placeholder="Search names, institutions, research focus…" oninput="renderPeople()">
+      <select id="pfield" onchange="renderPeople()"></select>
+      <select id="pinst" onchange="renderPeople()"></select>
+      <select id="pcountry" onchange="renderPeople()"></select>
+      <select id="pfollow" onchange="renderPeople()">
+        <option value="">Followed or not</option><option value="1">Following</option><option value="0">Not following</option>
+      </select>
+    </div>
+    <p class="meta" id="pmeta"></p>
+    <table><thead><tr><th>Name</th><th>Institution</th><th>Fields</th><th>Research focus</th><th>Items</th><th>Look up</th><th></th></tr></thead>
+      <tbody id="peopleRows"></tbody></table>
+    <h3>Add a person</h3>
+    <form class="add open" onsubmit="addPerson(event)">
+      <label>Name <input name="name" required></label>
+      <label>Institution <input name="institution"></label>
+      <label>Country <input name="country"></label>
+      <label>Research focus <input name="focus"></label>
+      <label>Other spellings, separated by ; <input name="aliases"></label>
+      <div id="personFields"></div>
+      <button type="submit">Add person</button>
+    </form>
+  </section>
+
   <section id="view-sources" style="display:none">
     <h2>Sources</h2>
     <p class="muted">Edit the SOURCES list at the top of Code.gs to change these. Data lives in <a id="sheetLink" target="_blank">this Google Sheet</a>.</p>
@@ -134,7 +163,7 @@ function topicTicks(name) {
 }
 
 function show(v) {
-  ['list', 'add', 'sources'].forEach(function (x) {
+  ['list', 'add', 'sources', 'people'].forEach(function (x) {
     document.getElementById('view-' + x).style.display = x === v ? '' : 'none'; });
 }
 
@@ -147,8 +176,14 @@ function load() {
     });
     var sel = document.getElementById('person'), cur = sel.value;
     sel.innerHTML = '<option value="">Any person</option>' + (DATA.people || []).map(function (p) {
-      return '<option>' + esc(p) + '</option>'; }).join('');
+      return '<option>' + esc(p.name) + '</option>'; }).join('');
     sel.value = cur;
+    var uniq = function (k) { var o = {}; DATA.people.forEach(function (p) { if (p[k]) o[p[k]] = p[k]; }); return o; };
+    ['pinst', 'pcountry'].forEach(function (id, i) {
+      var el = document.getElementById(id), v = el.value;
+      opts(el, uniq(i ? 'country' : 'institution'), i ? 'All countries' : 'All institutions'); el.value = v;
+    });
+    renderPeople();
     document.getElementById('sheetLink').href = DATA.sheetUrl;
     render(); renderSources();
   }).withFailureHandler(fail).getData();
@@ -222,6 +257,54 @@ function renderSources() {
   }).join('');
 }
 
+function renderPeople() {
+  var q = document.getElementById('pq').value.toLowerCase(), f = document.getElementById('pfield').value;
+  var inst = document.getElementById('pinst').value, c = document.getElementById('pcountry').value;
+  var fol = document.getElementById('pfollow').value, counts = {};
+  DATA.items.forEach(function (it) { if (!Number(it.hidden)) it.people.forEach(function (n) { counts[n] = (counts[n] || 0) + 1; }); });
+  var rows = (DATA.people || []).filter(function (p) {
+    var hay = [p.name, p.institution, p.focus].concat(p.aliases || []).join(' ').toLowerCase();
+    if (q && hay.indexOf(q) < 0) return false;
+    if (f && (p.fields || []).indexOf(f) < 0) return false;
+    if (inst && p.institution !== inst) return false;
+    if (c && p.country !== c) return false;
+    if (fol === '1' && !p.following) return false;
+    if (fol === '0' && p.following) return false;
+    return true;
+  });
+  document.getElementById('pmeta').textContent = rows.length + ' of ' + (DATA.people || []).length + ' people';
+  document.getElementById('peopleRows').innerHTML = rows.map(function (p) {
+    var n = esc(p.name);
+    return '<tr style="' + (p.following ? '' : 'opacity:.55') + '"><td><b><a href="#" onclick="showPerson(this.dataset.p);return false" data-p="' + n + '">' + n + '</a></b>' +
+      (p.autoMatch === false ? ' <span class="muted" title="Common name: not matched automatically">*</span>' : '') + '</td>' +
+      '<td>' + esc(p.institution || '—') + (p.country ? '<br><span class="muted">' + esc(p.country) + '</span>' : '') + '</td>' +
+      '<td>' + (p.fields || []).map(function (t) { return '<span class="pill t-' + esc(t) + '">' + esc(TOPICS[t] || t) + '</span>'; }).join(' ') + '</td>' +
+      '<td>' + esc(p.focus) + '</td><td>' + (counts[p.name] || 0) + '</td>' +
+      '<td><a target="_blank" href="https://scholar.google.com/scholar?q=' + encodeURIComponent('author:"' + p.name + '"') + '">Scholar</a> ' +
+      '<a target="_blank" href="https://www.google.com/search?q=' + encodeURIComponent(p.name + ' ' + (p.institution || '')) + '">Web</a></td>' +
+      '<td><button onclick="follow(this.dataset.p,' + !p.following + ')" data-p="' + n + '">' + (p.following ? 'Following' : 'Follow') + '</button>' +
+      (p.origin === 'manual' ? ' <button onclick="removePerson(this.dataset.p)" data-p="' + n + '">Remove</button>' : '') + '</td></tr>';
+  }).join('');
+}
+function showPerson(name) {
+  document.getElementById('person').value = name; document.getElementById('upcoming').checked = false;
+  show('list'); render();
+}
+function follow(name, v) {
+  DATA.people.forEach(function (p) { if (p.name === name) p.following = v; }); renderPeople();
+  google.script.run.withFailureHandler(fail).setFollowing(name, v);
+}
+function removePerson(name) {
+  if (!confirm('Remove ' + name + '?')) return;
+  google.script.run.withSuccessHandler(load).withFailureHandler(fail).removePerson(name);
+}
+function addPerson(ev) {
+  ev.preventDefault();
+  var f = ev.target, d = {};
+  ['name', 'institution', 'country', 'focus', 'aliases'].forEach(function (k) { d[k] = f[k].value; });
+  d.fields = [].slice.call(f.querySelectorAll('input[name=personField]:checked')).map(function (i) { return i.value; });
+  google.script.run.withSuccessHandler(function () { f.reset(); load(); }).withFailureHandler(fail).addPerson(d);
+}
 function pickPerson(p) { document.getElementById('person').value = p; render(); }
 function renderGroups() {
   document.getElementById('groups').innerHTML = Object.keys(GROUPS).map(function (g) {
@@ -266,6 +349,8 @@ document.getElementById('topicChips').innerHTML = topicTicks('topic');
 document.getElementById('addTopics').innerHTML = 'Fields: ' + topicTicks('addTopic') + ' <span class="muted">(empty = detect)</span>';
 opts(document.getElementById('kind'), KINDS, 'All types');
 renderGroups();
+opts(document.getElementById('pfield'), TOPICS, 'All fields');
+document.getElementById('personFields').innerHTML = 'Fields: ' + topicTicks('personField');
 opts(document.getElementById('region'), REGIONS, 'India &amp; abroad');
 opts(document.getElementById('addKind'), KINDS, 'Detect');
 opts(document.getElementById('addRegion'), REGIONS, 'Detect');

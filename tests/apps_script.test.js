@@ -9,7 +9,7 @@ const { execFileSync } = require('child_process');
 
 const dir = path.join(__dirname, '..', 'apps-script');
 const ctx = vm.createContext({ console });
-for (const f of ['Classify.gs', 'Code.gs']) {
+for (const f of ['Classify.gs', 'People.gs', 'Code.gs']) {
   vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
 }
 
@@ -75,4 +75,13 @@ test('URL joining', () => {
   assert.strictEqual(ctx.absoluteUrl_('/a', 'https://x.org/b/c'), 'https://x.org/a');
   assert.strictEqual(ctx.absoluteUrl_('d', 'https://x.org/b/c'), 'https://x.org/b/d');
   assert.strictEqual(ctx.absoluteUrl_('//y.org/z', 'https://x.org/'), 'https://y.org/z');
+});
+
+test('people directory and aliases', () => {
+  const names = JSON.parse(JSON.stringify(ctx.PEOPLE_DIRECTORY.map(p => p.name)));
+  assert.ok(names.length > 150);
+  assert.strictEqual(new Set(names).size, names.length);
+  const m = { 'Alvin Roth': ['Alvin Roth', 'Al Roth'], 'Sandra Wachter': ['Sandra Wachter'] };
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.peopleIn('Keynote by Al Roth', m))), ['Alvin Roth']);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.peopleIn('Rothschild', m))), []);
 });

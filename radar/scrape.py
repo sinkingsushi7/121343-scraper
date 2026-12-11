@@ -27,11 +27,43 @@ def load_config(path: str | Path | None = None) -> dict:
     return cfg
 
 
+def load_people_file(path: str | Path) -> list[dict]:
+    """Read people.csv. Columns: name, institution, country, fields (separated
+    by ;), focus, aliases (separated by ;), auto_match (yes/no)."""
+    import csv
+    split = lambda v: [x.strip() for x in (v or "").split(";") if x.strip()]
+    rows = []
+    with open(path, newline="", encoding="utf-8-sig") as f:
+        for r in csv.DictReader(f):
+            name = (r.get("name") or "").strip()
+            if not name or name.startswith("#"):
+                continue
+            rows.append({
+                "name": name,
+                "institution": (r.get("institution") or "").strip(),
+                "country": (r.get("country") or "").strip(),
+                "fields": [x for x in split(r.get("fields")) if x in classify.TOPIC_LABELS],
+                "focus": (r.get("focus") or "").strip(),
+                "aliases": split(r.get("aliases")),
+                "auto_match": (r.get("auto_match") or "yes").strip().lower() not in ("no", "false", "0"),
+            })
+    return rows
+
+
 def db_from_config(cfg: dict) -> DB:
     path = Path(cfg["settings"].get("database", "data/radar.db"))
     if not path.is_absolute():
         path = ROOT / path
-    return DB(path)
+    db = DB(path)
+    people_file = Path(cfg["settings"].get("people_file", "people.csv"))
+    if not people_file.is_absolute():
+        people_file = ROOT / people_file
+    rows = load_people_file(people_file) if people_file.exists() else []
+    # Names listed under [people] in sources.toml are added too.
+    known = {r["name"] for r in rows}
+    rows += [{"name": n} for n in cfg.get("people", {}).get("names", []) if n not in known]
+    db.sync_people(rows)
+    return db
 
 
 def short_error(exc: Exception) -> str:
@@ -67,7 +99,7 @@ def _run(cfg: dict, db: DB, only: str | None) -> str:
     fetcher = Fetcher(delay=float(s.get("delay_seconds", 1.0)),
                       respect_robots=bool(s.get("respect_robots_txt", True)))
     min_score = float(s.get("min_score", 1.0))
-    people = cfg.get("people", {}).get("names", [])
+    people = db.people_matchers()
     max_age = int(s.get("max_age_days", 180))
     cutoff = (date.today() - timedelta(days=max_age)).isoformat()
     total_new = total_kept = failures = 0

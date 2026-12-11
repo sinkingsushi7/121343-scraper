@@ -1,0 +1,165 @@
+name,institution,country,fields,focus,aliases,auto_match
+Ram Singh,Delhi School of Economics,India,law;economics,Law and economics; contracts; land acquisition,,no
+Aditya Bhattacharjea,Delhi School of Economics,India,economics;law,Industrial organisation; competition policy,,yes
+Parikshit Ghosh,Delhi School of Economics,India,economics;game_theory,Microeconomic theory; political economy,,yes
+Anirban Kar,Delhi School of Economics,India,economics;game_theory,Social choice; microeconomic theory,,yes
+Sudhir A. Shah,Delhi School of Economics,India,economics;game_theory,Game theory; microeconomic theory,Sudhir Shah,yes
+Rohini Somanathan,Delhi School of Economics,India,economics,Development economics; econometrics,,yes
+Arunava Sen,"Indian Statistical Institute, Delhi",India,economics;game_theory,Mechanism design; social choice,,yes
+Debasis Mishra,"Indian Statistical Institute, Delhi",India,economics;game_theory,Mechanism design; auctions,,yes
+Prabal Roy Chowdhury,"Indian Statistical Institute, Delhi",India,economics;game_theory,Industrial organisation; contract theory,,yes
+Tridip Ray,"Indian Statistical Institute, Delhi",India,economics;game_theory,Development; contract theory,,yes
+Bhaskar Dutta,Ashoka University,India,economics;game_theory,Social choice; networks; game theory,,yes
+Kaushik Basu,Cornell University,USA,economics;law;game_theory,Law and economics; focal point theory of law; development,,yes
+Y. Narahari,Indian Institute of Science,India,game_theory;ai,Game theory and mechanism design in AI and e-commerce,Narahari,yes
+Sudhir Krishnaswamy,National Law School of India University,India,law,Constitutional law; legal education,,yes
+Jhalak Kakkar,"Centre for Communication Governance, NLU Delhi",India,law;ai,Technology law and policy; AI governance,,yes
+Arghya Sengupta,Vidhi Centre for Legal Policy,India,law,Legislative policy; data protection,,yes
+Ashish Bharadwaj,BITS Law School,India,law;economics,Law and economics; IP and innovation,,yes
+Ajay Shah,XKDR Forum,India,economics;law,Indian political economy; financial regulation; state capacity,,yes
+Shruti Rajagopalan,Mercatus Center,USA,economics;law,Indian law and economics; political economy,,yes
+Pranay Kotasthane,Takshashila Institution,India,economics;ai,Public policy; technology geopolitics,,yes
+Rahul Matthan,Trilegal,India,law;ai,Technology law; data governance,,yes
+Apar Gupta,,India,law;ai,Digital rights; surveillance; free speech,,yes
+Smriti Parsheera,,India,law;economics;ai,Technology policy; regulation; data protection,,yes
+Malavika Raghavan,,India,law;ai,Data protection; fintech regulation,,yes
+Chinmayi Arun,Yale Information Society Project,USA,law;ai,Platform regulation; AI and human rights; Global South,,yes
+Mark Lemley,Stanford Law School,USA,law;ai,Intellectual property; AI and law,,yes
+Daniel E. Ho,Stanford Law School,USA,law;ai,AI and law; RegLab; administrative law,Daniel Ho,yes
+Julian Nyarko,Stanford Law School,USA,law;ai,Computational law; AI and contracts,,yes
+A. Mitchell Polinsky,Stanford Law School,USA,law;economics,Economic analysis of law,Mitchell Polinsky,yes
+John Donohue,Stanford Law School,USA,law;economics,Empirical law and economics,,yes
+Alan O. Sykes,Stanford Law School,USA,law;economics,International trade law and economics,Alan Sykes,yes
+Nathaniel Persily,Stanford Law School,USA,law;ai,Platform regulation; elections and technology,,yes
+Barbara van Schewick,Stanford Law School,USA,law;economics,Internet architecture; net neutrality,,yes
+Roland Vogl,Stanford CodeX,USA,law;ai,Legal informatics; computational law,,yes
+Paul Milgrom,Stanford University,USA,economics;game_theory,Auctions; market design (Nobel 2020),,yes
+Alvin Roth,Stanford University,USA,economics;game_theory,Market design; matching (Nobel 2012),Al Roth,yes
+Susan Athey,Stanford Graduate School of Business,USA,economics;ai;law,Economics of technology; machine learning and causal inference; antitrust,,yes
+Matthew O. Jackson,Stanford University,USA,economics;game_theory,Networks; game theory,Matthew Jackson,yes
+Ilya Segal,Stanford University,USA,economics;game_theory,Mechanism design; contract theory,,yes
+Michael Ostrovsky,Stanford Graduate School of Business,USA,economics;game_theory,Market design; online auctions,,yes
+Mohammad Akbarpour,Stanford Graduate School of Business,USA,economics;game_theory,Market design; mechanism design,,yes
+Erik Brynjolfsson,Stanford Digital Economy Lab,USA,economics;ai,Economics of AI; digital economy,,yes
+Percy Liang,Stanford University,USA,ai,Foundation models; AI evaluation and transparency,,yes
+Yoav Shoham,Stanford University,USA,ai;game_theory,Multi-agent systems; AI and game theory,,yes
+Julia Black,London School of Economics,UK,law,Regulation and regulatory governance,,yes
+Martin Lodge,London School of Economics,UK,law;economics,Regulation; public administration,,yes
+Andrew Murray,London School of Economics,UK,law;ai,Information technology law; digital regulation,,yes
+Pablo Ibáñez Colomo,London School of Economics,UK,law;economics,EU competition law; digital markets,Pablo Ibanez Colomo,yes
+Niamh Dunne,London School of Economics,UK,law;economics,Competition law; regulation,,yes
+Tim Besley,London School of Economics,UK,economics;law,Political economy; state capacity,Timothy Besley,yes
+John Van Reenen,London School of Economics,UK,economics;ai,Productivity; innovation; economics of technology,,yes
+Luis Garicano,London School of Economics,UK,economics;ai,Organisations; economics of AI and work,,yes
+Gilat Levy,London School of Economics,UK,economics;game_theory,Political economy theory,,yes
+Ronny Razin,London School of Economics,UK,economics;game_theory,Political economy theory; information,,yes
+Francesco Nava,London School of Economics,UK,economics;game_theory,Networks; game theory,,yes
+Balázs Szentes,London School of Economics,UK,economics;game_theory,Information economics; mechanism design,Balazs Szentes,yes
+Bernhard von Stengel,London School of Economics,UK,game_theory;ai,Computational game theory; equilibrium computation,,yes
+Sandra Wachter,Oxford Internet Institute,UK,law;ai,AI law and ethics; algorithmic discrimination; explainability,,yes
+Brent Mittelstadt,Oxford Internet Institute,UK,law;ai,Ethics of algorithms; AI accountability,,yes
+Viktor Mayer-Schönberger,Oxford Internet Institute,UK,law;ai,Internet governance; big data,Viktor Mayer-Schonberger,yes
+Carl Benedikt Frey,Oxford Internet Institute,UK,economics;ai,Technology and the future of work,Carl Frey,yes
+Ariel Ezrachi,University of Oxford,UK,law;economics;ai,Competition law; algorithmic collusion; digital markets,,yes
+John Armour,University of Oxford,UK,law;economics;ai,Law and finance; corporate law; AI and legal services,,yes
+Horst Eidenmüller,University of Oxford,UK,law;economics;ai,Law and economics; AI and private law,Horst Eidenmuller,yes
+Jeremias Adams-Prassl,University of Oxford,UK,law;ai,Algorithmic management; employment law and AI,,yes
+Paul Klemperer,"Nuffield College, Oxford",UK,economics;game_theory,Auctions; competition policy,,yes
+Margaret Meyer,"Nuffield College, Oxford",UK,economics;game_theory,Contract theory; organisations,,yes
+Elizabeth Baldwin,University of Oxford,UK,economics;game_theory,Auctions; market design,,yes
+H. Peyton Young,University of Oxford,UK,economics;game_theory,Evolutionary game theory; social norms,Peyton Young,yes
+Paul W. Goldberg,University of Oxford,UK,game_theory;ai,Algorithmic game theory; complexity of equilibria,Paul Goldberg,yes
+Vincent Conitzer,Carnegie Mellon University and University of Oxford,USA,ai;game_theory,AI and game theory; social choice; AI ethics,Vince Conitzer,yes
+Stefan Bechtold,ETH Zurich,Switzerland,law;economics,Law and economics of intellectual property and technology,,yes
+Elliott Ash,ETH Zurich,Switzerland,law;economics;ai,"Law, economics and data science; text-as-data; AI and law",,yes
+Hans Gersbach,ETH Zurich,Switzerland,economics;game_theory,Political economy; mechanism design for democracy,,yes
+Dirk Helbing,ETH Zurich,Switzerland,ai;economics,Computational social science; digital society,,yes
+Effy Vayena,ETH Zurich,Switzerland,ai;law,Ethics and governance of health data and AI,,yes
+Florian Tramèr,ETH Zurich,Switzerland,ai,Machine learning security and privacy,Florian Tramer,yes
+Jonathan Zittrain,Harvard Law School,USA,law;ai,Internet law; AI governance; Berkman Klein Center,,yes
+Lawrence Lessig,Harvard Law School,USA,law;ai,Law and technology; code as law,,yes
+Yochai Benkler,Harvard Law School,USA,law;economics,Networked economy; commons-based production,,yes
+Cass Sunstein,Harvard Law School,USA,law;economics,Behavioural law and economics; regulation,,yes
+Louis Kaplow,Harvard Law School,USA,law;economics,Economic analysis of law; antitrust,,yes
+Steven Shavell,Harvard Law School,USA,law;economics,Economic analysis of law,,yes
+Oren Bar-Gill,Harvard Law School,USA,law;economics;ai,Consumer contracts; behavioural law and economics; algorithms,,yes
+Eric Maskin,Harvard University,USA,economics;game_theory,Mechanism design (Nobel 2007),,yes
+Scott Duke Kominers,Harvard Business School,USA,economics;game_theory,Market design; digital platforms,Scott Kominers,yes
+Jack Balkin,Yale Law School,USA,law;ai,Information Society Project; speech and AI,,yes
+Ian Ayres,Yale Law School,USA,law;economics,Law and economics; contracts,,yes
+Fiona Scott Morton,Yale School of Management,USA,economics;law,Antitrust economics; digital platforms,,yes
+Dirk Bergemann,Yale University,USA,economics;game_theory,Information design; mechanism design; data markets,,yes
+Luciano Floridi,Yale Digital Ethics Center,USA,ai;law,Philosophy and ethics of information and AI,,yes
+Daron Acemoglu,MIT,USA,economics;ai,Institutions; economics of AI (Nobel 2024),,yes
+Simon Johnson,MIT Sloan,USA,economics;ai,Institutions; technology and power (Nobel 2024),,no
+David Autor,MIT,USA,economics;ai,Labour markets and AI,,yes
+Parag Pathak,MIT,USA,economics;game_theory,Market design; school choice,,yes
+Dylan Hadfield-Menell,MIT,USA,ai;economics,AI alignment; incomplete contracting and AI,,yes
+Gillian Hadfield,Johns Hopkins University,USA,law;economics;ai,AI governance; law and economics; legal infrastructure,,yes
+Richard Posner,University of Chicago,USA,law;economics,Economic analysis of law,,yes
+Eric Posner,University of Chicago Law School,USA,law;economics,Law and economics; antitrust and labour markets,,yes
+Omri Ben-Shahar,University of Chicago Law School,USA,law;economics,Contracts; consumer protection; privacy,,yes
+Lior Strahilevitz,University of Chicago Law School,USA,law;economics,Privacy law and economics; property,,yes
+Aziz Huq,University of Chicago Law School,USA,law;ai,Constitutional law; AI and state power,,yes
+Randal Picker,University of Chicago Law School,USA,law;economics,Antitrust and technology,,yes
+Richard Thaler,University of Chicago Booth,USA,economics;law,Behavioural economics (Nobel 2017),,yes
+Luigi Zingales,University of Chicago Booth,USA,economics;law,Political economy; Stigler Center; ProMarket,,yes
+Dennis Carlton,University of Chicago Booth,USA,economics;law,Antitrust economics; industrial organisation,,yes
+Roger Myerson,University of Chicago,USA,economics;game_theory,Mechanism design (Nobel 2007),,yes
+Robert Cooter,UC Berkeley,USA,law;economics,Law and economics,,yes
+Pamela Samuelson,UC Berkeley,USA,law;ai,Copyright; AI and intellectual property,,yes
+Daniel Rubinfeld,UC Berkeley and NYU,USA,law;economics,Antitrust economics; econometrics in law,,yes
+Stuart Russell,UC Berkeley,USA,ai,AI safety; human-compatible AI,,yes
+Deirdre Mulligan,UC Berkeley,USA,law;ai,Privacy; technology policy; AI governance,,yes
+Tim Wu,Columbia Law School,USA,law;economics,Antitrust; tech platforms; net neutrality,,yes
+Anu Bradford,Columbia Law School,USA,law;ai,Digital regulation; the Brussels Effect,,yes
+Katharina Pistor,Columbia Law School,USA,law;economics,Law and finance; legal coding of capital,,yes
+Tim Roughgarden,Columbia University,USA,game_theory;ai;economics,Algorithmic game theory; blockchains,,yes
+Christos Papadimitriou,Columbia University,USA,game_theory;ai,Algorithmic game theory; computational complexity,,yes
+Katherine Strandburg,NYU School of Law,USA,law;ai,Information law; privacy; innovation,,yes
+Ariel Rubinstein,Tel Aviv University and NYU,Israel,economics;game_theory,Bargaining; bounded rationality,,yes
+Arvind Narayanan,Princeton University,USA,ai;law,AI evaluation; AI Snake Oil; tech policy,,yes
+Sayash Kapoor,Princeton University,USA,ai;law,AI evaluation; AI policy,,yes
+Christopher Yoo,University of Pennsylvania,USA,law;economics,Technology law; internet economics,,yes
+Herbert Hovenkamp,University of Pennsylvania,USA,law;economics,Antitrust law and economics,,yes
+Michael Kearns,University of Pennsylvania,USA,ai;game_theory,Algorithmic game theory; ethical algorithms,,yes
+Aaron Roth,University of Pennsylvania,USA,ai;game_theory,Differential privacy; algorithmic fairness; game theory,,yes
+James Grimmelmann,Cornell Tech,USA,law;ai,Internet law; AI and copyright,,yes
+Jon Kleinberg,Cornell University,USA,ai;economics,Algorithms and society; networks,,yes
+Éva Tardos,Cornell University,USA,game_theory;ai,Algorithmic game theory,Eva Tardos,yes
+Paul Ohm,Georgetown Law,USA,law;ai,Privacy; computer crime law,,yes
+Ryan Calo,University of Washington,USA,law;ai,Robotics and AI law,,yes
+Woodrow Hartzog,Boston University,USA,law;ai,Privacy law; design and AI,,yes
+Frank Pasquale,Cornell Law School,USA,law;ai,Algorithmic accountability; AI and professions,,yes
+Margot Kaminski,University of Colorado Law School,USA,law;ai,AI law; privacy; algorithmic decision-making,,yes
+Lina Khan,,USA,law;economics,Antitrust; platforms,,yes
+Joshua Gans,University of Toronto (Rotman),Canada,economics;ai,Economics of AI and innovation,,yes
+Avi Goldfarb,University of Toronto (Rotman),Canada,economics;ai,Economics of AI; prediction machines,,yes
+Ajay Agrawal,University of Toronto (Rotman),Canada,economics;ai,Economics of AI; prediction machines,,yes
+Anthony Niblett,University of Toronto,Canada,law;economics;ai,Law and economics; AI and legal prediction,,yes
+Benjamin Alarie,University of Toronto,Canada,law;ai,Tax law; AI and legal prediction,,yes
+Josef Drexl,Max Planck Institute for Innovation and Competition,Germany,law;economics;ai,IP and competition law; data and AI,,yes
+Dietmar Harhoff,Max Planck Institute for Innovation and Competition,Germany,economics;law,Economics of innovation and IP,,yes
+Christoph Engel,Max Planck Institute for Research on Collective Goods,Germany,law;economics;game_theory,Behavioural law and economics; experiments,,yes
+Michael Faure,Maastricht University and Erasmus University Rotterdam,Netherlands,law;economics,Comparative law and economics; environmental law,,yes
+Klaus Heine,Erasmus University Rotterdam,Netherlands,law;economics;ai,Law and economics; data governance,,yes
+Jean Tirole,Toulouse School of Economics,France,economics;game_theory;law,Industrial organisation; regulation (Nobel 2014),,yes
+Jacques Crémer,Toulouse School of Economics,France,economics;law,Digital competition policy,Jacques Cremer,yes
+Paul Seabright,Toulouse School of Economics,France,economics;ai,Competition; economics of digital markets,,yes
+Eric van Damme,Tilburg University,Netherlands,economics;game_theory;law,Game theory; competition policy,,yes
+Oreste Pollicino,Bocconi University,Italy,law;ai,Constitutional law and technology; AI regulation,,yes
+Michael Veale,University College London,UK,law;ai,Digital rights; AI regulation,,yes
+Diane Coyle,University of Cambridge,UK,economics;ai,Digital economy; measurement,,yes
+Sanjeev Goyal,University of Cambridge,UK,economics;game_theory,Networks; game theory,,yes
+Noam Nisan,Hebrew University of Jerusalem,Israel,game_theory;ai,Algorithmic game theory; auctions,,yes
+Sergiu Hart,Hebrew University of Jerusalem,Israel,economics;game_theory,Game theory; adaptive dynamics,,yes
+Niva Elkin-Koren,Tel Aviv University,Israel,law;ai,Copyright; AI and platform governance,,yes
+Simon Chesterman,National University of Singapore,Singapore,law;ai,AI governance and regulation,,yes
+Tuomas Sandholm,Carnegie Mellon University,USA,ai;game_theory,Computational game theory; market design; poker AI,,yes
+Drew Fudenberg,MIT,USA,economics;game_theory,Game theory; learning in games,,yes
+Ehud Kalai,Northwestern University,USA,economics;game_theory,Game theory; cooperative games,,yes
+Ariel Pakes,Harvard University,USA,economics,Industrial organisation; empirical IO,,yes
+Joseph Stiglitz,Columbia University,USA,economics;law,Information economics; regulation (Nobel 2001),,yes
+Maurice Stucke,University of Tennessee,USA,law;economics;ai,Antitrust; algorithmic collusion; data-opolies,,yes
+Lawrence Solum,University of Virginia,USA,law,Legal theory; Legal Theory Blog,Larry Solum,yes
+Kevin Bryan,University of Toronto (Rotman),Canada,economics,Economics of innovation; A Fine Theorem blog,,yes

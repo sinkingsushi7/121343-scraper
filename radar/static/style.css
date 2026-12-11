@@ -72,3 +72,7 @@ td.ok { color: #027a48; } td.bad { color: #b42318; max-width: 20rem; overflow-wr
 .kind-position { background: #4d7c0f; }
 .kind-paper, .kind-blog { background: #57534e; }
 ul.people { columns: 2; padding-left: 1.2rem; }
+.people-table td.links a { margin-right: .5rem; font-size: .85rem; }
+.people-table td form { display: inline; }
+.people-table td button { font-size: .8rem; padding: .1rem .5rem; }
+h3 { margin-top: 2rem; }

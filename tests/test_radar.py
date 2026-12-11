@@ -150,7 +150,8 @@ def test_past_items_dropped(tmp_path, monkeypatch):
 # -------------------------------------------------------------------- web --
 def test_web_app(tmp_path):
     from radar.app import create_app
-    app = create_app({"settings": {"database": str(tmp_path / "w.db")}, "source": []})
+    app = create_app({"settings": {"database": str(tmp_path / "w.db"),
+                                   "people_file": str(tmp_path / "none.csv")}, "source": []})
     c = app.test_client()
     assert c.get("/").status_code == 200
     r = c.post("/add", data={
@@ -228,9 +229,10 @@ def test_new_filters(tmp_path, monkeypatch):
                         author="Alvin Roth"),
         sources.RawItem(title="Certificate course on AI regulation", url="https://x.org/3"),
     ])
-    cfg = {"settings": {}, "people": {"names": ["Alvin Roth"]},
+    cfg = {"settings": {"people_file": str(tmp_path / "none.csv"), "database": str(tmp_path / "t.db")},
+           "people": {"names": ["Alvin Roth"]},
            "source": [{"name": "s", "type": "rss", "url": "u"}]}
-    db = DB(tmp_path / "t.db")
+    db = scrape.db_from_config(cfg)
     scrape.run(cfg, db)
     titles = lambda **kw: [i["title"] for i in db.query(**kw)]
     assert titles(kinds=["position"]) == ["Postdoc in law and economics at Stanford"]
@@ -240,12 +242,70 @@ def test_new_filters(tmp_path, monkeypatch):
     assert titles(person="Alvin Roth") == ["Blog: market design in courts"]
 
     from radar.app import create_app
-    cfg["settings"]["database"] = str(tmp_path / "t.db")
     c = create_app(cfg).test_client()
     page = c.get("/?kind=course&kind=position").get_data(as_text=True)
     assert "Certificate course" in page and "Postdoc" in page and "market design" not in page
     assert "top institution" in c.get("/?prestige=1").get_data(as_text=True)
     assert "👤 Alvin Roth" in c.get("/?people=1").get_data(as_text=True)
-    assert "1 item" in c.get("/people").get_data(as_text=True)
+    assert "Alvin Roth" in c.get("/people").get_data(as_text=True)
     # The filter form sends upcoming=0 then upcoming=1 when ticked
     assert c.get("/?upcoming=0&upcoming=1").status_code == 200
+
+
+# ---------------------------------------------------------------- people --
+def test_people_csv_is_valid():
+    rows = scrape.load_people_file(scrape.ROOT / "people.csv")
+    names = [r["name"] for r in rows]
+    assert len(names) > 150 and len(names) == len(set(names))
+    assert all(r["fields"] for r in rows), "every person needs at least one valid field"
+    dse = [r for r in rows if r["institution"] == "Delhi School of Economics"]
+    assert len(dse) >= 5
+
+
+def test_people_sync_aliases_and_following(tmp_path):
+    csv_path = tmp_path / "p.csv"
+    csv_path.write_text(
+        "name,institution,country,fields,focus,aliases,auto_match\n"
+        "Alvin Roth,Stanford University,USA,economics;game_theory,Market design,Al Roth,yes\n"
+        "Ram Singh,Delhi School of Economics,India,law;economics,Law and economics,,no\n"
+        "Gone Person,X,Y,law,,,yes\n", encoding="utf-8")
+    cfg = {"settings": {"database": str(tmp_path / "d.db"), "people_file": str(csv_path)}, "source": []}
+    db = scrape.db_from_config(cfg)
+    assert db.people_matchers() == {"Alvin Roth": ["Alvin Roth", "Al Roth"], "Gone Person": ["Gone Person"]}
+    assert classify.classify("Keynote by Al Roth", people=db.people_matchers()).people == ["Alvin Roth"]
+
+    db.set_following("Alvin Roth", False)
+    db.add_person("Added Here", "Somewhere", fields=["ai"])
+    # Edit the file: one person removed, one institution changed
+    csv_path.write_text(
+        "name,institution,country,fields,focus,aliases,auto_match\n"
+        "Alvin Roth,Elsewhere,USA,economics,Market design,Al Roth,yes\n"
+        "Ram Singh,Delhi School of Economics,India,law;economics,Law and economics,,no\n", encoding="utf-8")
+    db = scrape.db_from_config(cfg)
+    people = {p["name"]: p for p in db.people()}
+    assert set(people) == {"Alvin Roth", "Ram Singh", "Added Here"}
+    assert people["Alvin Roth"]["institution"] == "Elsewhere"
+    assert people["Alvin Roth"]["following"] == 0          # your choice survives a reload
+    assert "Alvin Roth" not in db.people_matchers()
+
+
+def test_people_page(tmp_path):
+    from radar.app import create_app
+    csv_path = tmp_path / "p.csv"
+    csv_path.write_text("name,institution,country,fields,focus,aliases,auto_match\n"
+                        "Elliott Ash,ETH Zurich,Switzerland,law;economics;ai,Text as data,,yes\n"
+                        "Sandra Wachter,Oxford Internet Institute,UK,law;ai,AI law,,yes\n", encoding="utf-8")
+    app = create_app({"settings": {"database": str(tmp_path / "d.db"), "people_file": str(csv_path)}, "source": []})
+    c = app.test_client()
+    page = c.get("/people?institution=ETH+Zurich").get_data(as_text=True)
+    assert "Elliott Ash" in page and "Sandra Wachter" not in page
+    assert "Sandra Wachter" in c.get("/people?q=oxford").get_data(as_text=True)
+    c.post("/people/add", data={"name": "New Scholar", "institution": "LSE", "field": ["law"]})
+    assert "New Scholar" in c.get("/people").get_data(as_text=True)
+    c.post("/people/follow", data={"name": "Elliott Ash", "value": "0"})
+    assert "Elliott Ash" in c.get("/people?following=0").get_data(as_text=True)
+    c.post("/people/delete", data={"name": "New Scholar"})
+    assert "New Scholar" not in c.get("/people").get_data(as_text=True)
+    # Manual items pick up people from the directory
+    c.post("/add", data={"title": "Talk by Sandra Wachter on AI law", "url": "https://x.org/t"})
+    assert "👤 Sandra Wachter" in c.get("/").get_data(as_text=True)

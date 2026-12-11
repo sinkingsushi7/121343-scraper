@@ -18,44 +18,57 @@ var SETTINGS = {
   respectRobotsTxt: true
 };
 
-// People whose names get a badge wherever they appear. To follow someone's own
-// blog, add it to SOURCES with authors: ['Their Name'].
-var PEOPLE = [
-  "Eric Posner",
-  "Cass Sunstein",
-  "Lawrence Solum",
-  "Ariel Ezrachi",
-  "Maurice Stucke",
-  "Anu Bradford",
-  "Lina Khan",
-  "Tim Wu",
-  "Luigi Zingales",
-  "Jean Tirole",
-  "Gillian Hadfield",
-  "Ryan Calo",
-  "Frank Pasquale",
-  "Margot Kaminski",
-  "Lawrence Lessig",
-  "Arvind Narayanan",
-  "Sayash Kapoor",
-  "Daron Acemoglu",
-  "Joshua Gans",
-  "Avi Goldfarb",
-  "Ajay Agrawal",
-  "Alvin Roth",
-  "Paul Milgrom",
-  "Eric Maskin",
-  "Tim Roughgarden",
-  "Ariel Rubinstein",
-  "Kevin Bryan",
-  "Ajay Shah",
-  "Shruti Rajagopalan",
-  "Pranay Kotasthane",
-  "Rahul Matthan",
-  "Apar Gupta",
-  "Smriti Parsheera",
-  "Malavika Raghavan"
-];
+// People: the directory is in People.gs (PEOPLE_DIRECTORY). Who you follow, and
+// people you add on the web page, are kept in the script's properties.
+function allPeople_() {
+  var props = PropertiesService.getScriptProperties();
+  var unfollowed = JSON.parse(props.getProperty('UNFOLLOWED') || '[]');
+  var extra = JSON.parse(props.getProperty('EXTRA_PEOPLE') || '[]');
+  var byName = {};
+  PEOPLE_DIRECTORY.forEach(function (p) { byName[p.name] = Object.assign({ origin: 'directory' }, p); });
+  extra.forEach(function (p) { byName[p.name] = Object.assign({ origin: 'manual', aliases: [], autoMatch: true }, p); });
+  return Object.keys(byName).sort().map(function (n) {
+    var p = byName[n];
+    p.following = unfollowed.indexOf(n) < 0;
+    return p;
+  });
+}
+
+/** {name: [name, other spellings]} for people followed and safe to match. */
+function peopleMatchers_() {
+  var out = {};
+  allPeople_().forEach(function (p) {
+    if (p.following && p.autoMatch !== false) out[p.name] = [p.name].concat(p.aliases || []);
+  });
+  return out;
+}
+
+function setFollowing(name, value) {
+  var props = PropertiesService.getScriptProperties();
+  var list = JSON.parse(props.getProperty('UNFOLLOWED') || '[]').filter(function (n) { return n !== name; });
+  if (!value) list.push(name);
+  props.setProperty('UNFOLLOWED', JSON.stringify(list));
+  return true;
+}
+
+function addPerson(p) {
+  var name = String(p.name || '').trim();
+  if (!name) throw new Error('A name is needed.');
+  var props = PropertiesService.getScriptProperties();
+  var extra = JSON.parse(props.getProperty('EXTRA_PEOPLE') || '[]').filter(function (x) { return x.name !== name; });
+  extra.push({ name: name, institution: String(p.institution || ''), country: String(p.country || ''),
+    fields: p.fields || [], focus: String(p.focus || ''),
+    aliases: String(p.aliases || '').split(';').map(function (x) { return x.trim(); }).filter(String) });
+  props.setProperty('EXTRA_PEOPLE', JSON.stringify(extra));
+  return true;
+}
+
+function removePerson(name) {
+  var props = PropertiesService.getScriptProperties();
+  var extra = JSON.parse(props.getProperty('EXTRA_PEOPLE') || '[]').filter(function (x) { return x.name !== name; });
+  props.setProperty('EXTRA_PEOPLE', JSON.stringify(extra));
+  return true;
+}
 
 var SOURCES = [
   // Calls for papers
@@ -193,6 +206,7 @@ function scrapeAll() {
     // Apps Script stops a run after 6 minutes. Work through the sources in a
     // circle and stop after 4.5 minutes; the next run carries on from there.
     var props = PropertiesService.getScriptProperties();
+    var matchers = peopleMatchers_();
     var startAt = Number(props.getProperty('NEXT_SOURCE') || 0) % SOURCES.length;
     var began = Date.now(), done = 0;
     var order = SOURCES.slice(startAt).concat(SOURCES.slice(0, startAt));
@@ -213,7 +227,7 @@ function scrapeAll() {
         if (it.published && it.published < cutoff) return;
         var t = classifyItem(it.title, it.summary + ' ' + (it.location || '') + ' ' + (it.author || ''), {
           defaultKind: src.defaultKind || 'blog', sourceTopics: src.topics, defaultRegion: src.region,
-          url: it.url, people: PEOPLE, sourcePeople: src.authors
+          url: it.url, people: matchers, sourcePeople: src.authors
         });
         if (src.kind) t.kind = src.kind;
         var eventDate = it.event || t.event;
@@ -499,7 +513,7 @@ function getData() {
   return JSON.stringify({
     items: store.rows,
     sources: src.map(function (r) { var o = {}; SOURCE_COLUMNS.forEach(function (c, i) { o[c] = r[i]; }); return o; }),
-    people: PEOPLE,
+    people: allPeople_(),
     lastSummary: PropertiesService.getScriptProperties().getProperty('LAST_SUMMARY') || '',
     sheetUrl: ss.getUrl()
   });
@@ -537,7 +551,7 @@ function updateRow_(id, fn) {
 function addManual(form) {
   var title = String(form.title || '').trim(), url = String(form.url || '').trim();
   if (!title || !/^https?:\/\//.test(url)) throw new Error('A title and a link starting with http(s):// are needed.');
-  var t = classifyItem(title, form.summary || '', { url: url, people: PEOPLE });
+  var t = classifyItem(title, form.summary || '', { url: url, people: peopleMatchers_() });
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {

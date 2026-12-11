@@ -33,10 +33,16 @@ It comes in two versions. Both have the same features:
   - **Reading:** blogs (ProMarket, Truth on the Market, LPE, SpicyIP, Marginal Revolution), personal blogs
     of scholars (Lawrence Solum, Eric Posner, Kevin Bryan, Narayanan & Kapoor, Ajay Shah, Pranay Kotasthane),
     the Turing's Invisible Hand blog, NBER working papers, arXiv
-- **Highlights people you follow.** About 30 scholars are listed in `sources.toml` under `[people]`, for example
-  Gillian Hadfield, Alvin Roth, Anu Bradford, Ariel Ezrachi, Daron Acemoglu, Ajay Shah and Rahul Matthan. Any
-  item that mentions one of them, or comes from their own blog, gets a 👤 badge and ranks higher. The
-  **People** page lists everyone you follow, with links to everything found for each.
+- **A directory of 164 people** in these fields, in `people.csv`. It covers the Delhi School of Economics,
+  ISI Delhi, Stanford, LSE, Oxford, ETH Zurich, Harvard, Yale, MIT, Chicago, Berkeley, Columbia, Toronto,
+  Max Planck, TSE and more, plus Indian tech-law and policy figures. Each person has an institution,
+  country, fields and research focus.
+  - The **People** page lets you search the directory and filter it by field, institution and country. It shows
+    how many items mention each person and gives Google Scholar and web look-up links.
+  - You can follow or unfollow anyone, and add people from the page.
+  - Any item that mentions someone you follow, or comes from their own blog, gets a 👤 badge and ranks higher.
+    Other spellings, such as "Al Roth", are matched too. Very common names, such as Ram Singh, are only shown
+    in the directory and not matched in news.
 - **Marks top institutions.** Items from or about leading universities and institutes get a 🏛 badge. Abroad
   this covers places such as Harvard, Stanford, Oxford, LSE, Max Planck and NBER. In India it covers the IITs,
   IIMs, ISI, NLSIU, NALSAR, NLU Delhi and others. You can edit the list in `radar/classify.py`.
@@ -121,7 +127,8 @@ changes how often the site refreshes itself while it runs.
 
 1. Go to https://script.google.com and click **New project**. Name it "LEAG Radar".
 2. Replace the contents of `Code.gs` with `apps-script/Code.gs` from this repo.
-3. Click **+ › Script**, name it `Classify`, and paste in `apps-script/Classify.gs`.
+3. Click **+ › Script**, name it `Classify`, and paste in `apps-script/Classify.gs`. Do the same for
+   `People`, pasting in `apps-script/People.gs`.
 4. Click **+ › HTML**, name it `Index`, and paste in `apps-script/Index.html`.
 5. Optional: under **Project Settings**, tick *Show "appsscript.json"* and paste in `apps-script/appsscript.json`.
 6. Pick `setup` in the function menu and click **Run**. Allow the permissions it asks for. It creates a Google
@@ -133,7 +140,7 @@ changes how often the site refreshes itself while it runs.
 To change the sources or people, edit the `SOURCES` and `PEOPLE` lists at the top of `Code.gs`. Apps Script stops
 any run after 6 minutes, so each run stops after 4½ minutes and the next run carries on from where it stopped.
 
-**Updating an existing copy:** paste in the new `Code.gs`, `Classify.gs` and `Index.html`. Run `setup()` once more.
+**Updating an existing copy:** paste in the new `Code.gs`, `Classify.gs` and `Index.html`, and add `People.gs`. Run `setup()` once more.
 Then use **Deploy › Manage deployments › Edit › New version**, so that the web app address stays the same.
 
 ## Adding or changing sources
@@ -170,8 +177,29 @@ authors = ["Some Scholar"]
 kind = "blog"
 ```
 
-To follow someone without a feed, add their name to `[people]`. They will then be picked up wherever news,
-events or other blogs mention them.
+## The people directory
+
+`people.csv` has one row per person, and you can open it in Excel or Google Sheets. Its columns:
+
+| column | example | meaning |
+|---|---|---|
+| name | Elliott Ash | as usually written |
+| institution | ETH Zurich | leave blank if unsure |
+| country | Switzerland | |
+| fields | law;economics;ai | any of `law`, `economics`, `ai`, `game_theory`, separated by `;` |
+| focus | Law, economics and data science | a few words |
+| aliases | Al Roth | other spellings, separated by `;` |
+| auto_match | yes | `no` for common names that would match the wrong people in news |
+
+The file is reloaded each time the site starts. Who you follow and the people you add on the website are kept
+across reloads. **Affiliations were last checked in 2025.** Academics move, so correct the file when you notice a
+change. Institutions are left blank where the current post was uncertain.
+
+For the Google version, run this after editing the CSV, then paste the new `People.gs` into the project:
+
+```bash
+python tools/make_people_gs.py
+```
 
 Tips:
 
@@ -217,6 +245,8 @@ radar/db.py            SQLite storage, de-duplication, filters
 radar/scrape.py        runs all sources, keeps what is relevant
 radar/app.py           the website (Flask)
 sources.toml           what to watch
+people.csv             the people directory
+tools/                 make_people_gs.py: copies people.csv into the Google version
 apps-script/           the Google Apps Script version
 tests/                 tests for both versions
 ```
