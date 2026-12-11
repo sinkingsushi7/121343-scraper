@@ -3,7 +3,10 @@ from __future__ import annotations
 
 import logging
 import threading
-import tomllib
+try:
+    import tomllib  # Python 3.11+
+except ModuleNotFoundError:  # Python 3.9 and 3.10: same library, from pip
+    import tomli as tomllib
 from datetime import date, timedelta
 from pathlib import Path
 

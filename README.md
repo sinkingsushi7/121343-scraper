@@ -75,7 +75,7 @@ What you can do instead:
 
 ## A. Run it on your computer
 
-You need Python 3.11 or newer.
+You need Python 3.9 or newer.
 
 ```bash
 git clone https://github.com/sinkingsushi7/121343-scraper.git
