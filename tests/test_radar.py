@@ -171,3 +171,81 @@ def test_web_app(tmp_path):
     assert "Winter school" in c.get("/export.csv").get_data(as_text=True)
     assert c.get("/sources").status_code == 200
     assert c.get("/?topic=law&kind=cfp&region=india&intersection=1&sort=deadline").status_code == 200
+
+
+# ------------------------------------------- courses, fellowships, people --
+@pytest.mark.parametrize("title,kind", [
+    ("Postdoctoral position in AI governance", "position"),
+    ("Research Assistant – law and economics of platforms", "position"),
+    ("Berkman Klein Center Fellowship 2027–28", "fellowship"),
+    ("Certificate Course on AI and Law", "course"),
+    ("Executive programme in competition law and economics", "course"),
+    ("LL.M. scholarships in law and technology", "programme"),
+    ("Annual conference on law and AI", "conference"),
+])
+def test_new_kinds(title, kind):
+    assert classify.classify(title).kind == kind
+
+
+def test_prestige_from_text_or_address():
+    assert classify.classify("Fellowship at the Oxford Internet Institute").prestige
+    assert classify.classify("Contract Law: From Trust to Promise",
+                             url="https://www.edx.org/learn/contracts/harvard-university-contract-law").prestige
+    assert not classify.classify("Webinar by a small think tank").prestige
+
+
+def test_people():
+    follow = ["Alvin Roth", "Gillian Hadfield"]
+    t = classify.classify("New paper on kidney exchange", "by alvin roth and others", people=follow)
+    assert t.people == ["Alvin Roth"]
+    t2 = classify.classify("Post", source_people=["Kevin Bryan"], people=follow)
+    assert t2.people == ["Kevin Bryan"]
+    assert classify.classify("Rothschild report", people=follow).people == []
+
+
+def test_old_database_is_upgraded(tmp_path):
+    import sqlite3
+    path = tmp_path / "old.db"
+    con = sqlite3.connect(path)
+    con.executescript(
+        "CREATE TABLE items (id TEXT PRIMARY KEY, title TEXT NOT NULL, url TEXT NOT NULL, "
+        "summary TEXT DEFAULT '', source TEXT DEFAULT '', kind TEXT DEFAULT 'blog', "
+        "region TEXT DEFAULT 'international', topics TEXT DEFAULT '[]', location TEXT DEFAULT '', "
+        "deadline TEXT, event_date TEXT, published TEXT, score REAL DEFAULT 0, first_seen TEXT NOT NULL, "
+        "last_seen TEXT NOT NULL, starred INTEGER DEFAULT 0, hidden INTEGER DEFAULT 0, "
+        "manual INTEGER DEFAULT 0, notes TEXT DEFAULT '', title_key TEXT DEFAULT '');"
+        "INSERT INTO items (id, title, url, first_seen, last_seen) VALUES ('a', 'Old', 'https://o', 'x', 'x');")
+    con.close()
+    db = DB(path)
+    [it] = db.query(upcoming=False)
+    assert it["people"] == [] and it["prestige"] == 0
+
+
+def test_new_filters(tmp_path, monkeypatch):
+    monkeypatch.setattr(scrape, "fetch_source", lambda s, f: [
+        sources.RawItem(title="Postdoc in law and economics at Stanford", url="https://x.org/1"),
+        sources.RawItem(title="Blog: market design in courts", url="https://x.org/2",
+                        author="Alvin Roth"),
+        sources.RawItem(title="Certificate course on AI regulation", url="https://x.org/3"),
+    ])
+    cfg = {"settings": {}, "people": {"names": ["Alvin Roth"]},
+           "source": [{"name": "s", "type": "rss", "url": "u"}]}
+    db = DB(tmp_path / "t.db")
+    scrape.run(cfg, db)
+    titles = lambda **kw: [i["title"] for i in db.query(**kw)]
+    assert titles(kinds=["position"]) == ["Postdoc in law and economics at Stanford"]
+    assert titles(kinds=["course", "position"], sort="new").__len__() == 2
+    assert titles(prestige=True) == ["Postdoc in law and economics at Stanford"]
+    assert titles(people=True) == ["Blog: market design in courts"]
+    assert titles(person="Alvin Roth") == ["Blog: market design in courts"]
+
+    from radar.app import create_app
+    cfg["settings"]["database"] = str(tmp_path / "t.db")
+    c = create_app(cfg).test_client()
+    page = c.get("/?kind=course&kind=position").get_data(as_text=True)
+    assert "Certificate course" in page and "Postdoc" in page and "market design" not in page
+    assert "top institution" in c.get("/?prestige=1").get_data(as_text=True)
+    assert "👤 Alvin Roth" in c.get("/?people=1").get_data(as_text=True)
+    assert "1 item" in c.get("/people").get_data(as_text=True)
+    # The filter form sends upcoming=0 then upcoming=1 when ticked
+    assert c.get("/?upcoming=0&upcoming=1").status_code == 200

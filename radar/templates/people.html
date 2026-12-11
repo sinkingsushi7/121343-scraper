@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}People · LEAG Radar{% endblock %}
+{% block body %}
+<h2>People you follow</h2>
+<p class="muted">Items that mention one of these names, or come from their own blogs, get a badge and rank
+higher. Edit the <code>[people]</code> list in <code>sources.toml</code> to change it, then restart.
+To follow someone's own writing, add their blog or Substack feed as a source with <code>authors = ["Their Name"]</code>.</p>
+<ul class="people">
+{% for name, n in rows %}
+  <li><a href="{{ url_for('index', person=name, upcoming=0) }}">{{ name }}</a> <span class="muted">{{ n }} item{{ '' if n == 1 else 's' }}</span></li>
+{% endfor %}
+</ul>
+{% endblock %}

@@ -39,6 +39,11 @@
   table { width:100%; border-collapse:collapse; background:#fff; font-size:.86rem; }
   td, th { text-align:left; padding:.35rem .5rem; border-bottom:1px solid var(--line); }
   .ok { color:#027a48; } .bad { color:#b42318; }
+  .groups { display:flex; flex-wrap:wrap; gap:.4rem; margin-bottom:.8rem; }
+  .groups button { border-radius:999px; } .groups button.on { background:var(--ink); color:#fff; }
+  .prestige { background:#e8eefb; color:#1e3a8a; } .person { background:#eaf6ef; color:#05603a; cursor:pointer; }
+  .k-course { background:#0e7490; } .k-fellowship { background:#9d174d; } .k-position { background:#4d7c0f; }
+  .k-blog, .k-paper { background:#57534e; }
 </style>
 </head>
 <body>
@@ -53,6 +58,7 @@
 </header>
 <main>
   <section id="view-list">
+    <div class="groups" id="groups"></div>
     <div class="panel">
       <input type="search" id="q" placeholder="Search titles, summaries, notes…" oninput="render()">
       <span id="topicChips"></span>
@@ -64,6 +70,9 @@
       </select>
       <label><input type="checkbox" id="upcoming" checked onchange="render()"> Upcoming only</label>
       <label><input type="checkbox" id="intersection" onchange="render()"> 2+ fields</label>
+      <label><input type="checkbox" id="prestige" onchange="render()"> Top institutions</label>
+      <label><input type="checkbox" id="followed" onchange="render()"> People I follow</label>
+      <select id="person" onchange="render()"><option value="">Any person</option></select>
       <label><input type="checkbox" id="onlyStarred" onchange="render()"> Starred</label>
       <label><input type="checkbox" id="showHidden" onchange="render()"> Show hidden</label>
     </div>
@@ -101,7 +110,13 @@
 <script>
 var TOPICS = { law: 'Law', economics: 'Economics', ai: 'AI', game_theory: 'Game theory' };
 var KINDS = { cfp: 'Call for papers', conference: 'Conference', workshop: 'Workshop / school',
-  webinar: 'Talk / session', programme: 'Programme / fellowship', blog: 'Blog / news', paper: 'Paper' };
+  webinar: 'Talk / session', course: 'Course / certificate', fellowship: 'Fellowship',
+  position: 'Research position / job', programme: 'Degree / scholarship / prize',
+  blog: 'Blog / article', paper: 'Paper' };
+var GROUPS = { 'Everything': [], 'Events': ['conference', 'workshop', 'webinar'], 'Calls for papers': ['cfp'],
+  'Courses': ['course'], 'Fellowships': ['fellowship'], 'Positions': ['position'],
+  'Degrees & prizes': ['programme'], 'Reading': ['blog', 'paper'] };
+var GROUP = [];
 var REGIONS = { india: 'India', online: 'Online', international: 'International' };
 var DATA = { items: [], sources: [] };
 
@@ -126,7 +141,14 @@ function show(v) {
 function load() {
   google.script.run.withSuccessHandler(function (json) {
     DATA = JSON.parse(json);
-    DATA.items.forEach(function (it) { it.topics = it.topics ? String(it.topics).split(',') : []; });
+    DATA.items.forEach(function (it) {
+      it.topics = it.topics ? String(it.topics).split(',') : [];
+      it.people = it.people ? String(it.people).split(',') : [];
+    });
+    var sel = document.getElementById('person'), cur = sel.value;
+    sel.innerHTML = '<option value="">Any person</option>' + (DATA.people || []).map(function (p) {
+      return '<option>' + esc(p) + '</option>'; }).join('');
+    sel.value = cur;
     document.getElementById('sheetLink').href = DATA.sheetUrl;
     render(); renderSources();
   }).withFailureHandler(fail).getData();
@@ -138,6 +160,8 @@ function render() {
   var q = document.getElementById('q').value.toLowerCase();
   var topics = [].slice.call(document.querySelectorAll('#topicChips input:checked')).map(function (i) { return i.value; });
   var kind = document.getElementById('kind').value, region = document.getElementById('region').value;
+  var prestige = document.getElementById('prestige').checked, followed = document.getElementById('followed').checked;
+  var person = document.getElementById('person').value;
   var upcoming = document.getElementById('upcoming').checked, inter = document.getElementById('intersection').checked;
   var starred = document.getElementById('onlyStarred').checked, hidden = document.getElementById('showHidden').checked;
   var today = new Date().toISOString().slice(0, 10);
@@ -145,11 +169,15 @@ function render() {
     if (!hidden && Number(it.hidden)) return false;
     if (starred && !Number(it.starred)) return false;
     if (kind && it.kind !== kind) return false;
+    if (GROUP.length && GROUP.indexOf(it.kind) < 0) return false;
+    if (prestige && !Number(it.prestige)) return false;
+    if (followed && !it.people.length) return false;
+    if (person && it.people.indexOf(person) < 0) return false;
     if (region && it.region !== region) return false;
     if (topics.some(function (t) { return it.topics.indexOf(t) < 0; })) return false;
     if (inter && it.topics.length < 2) return false;
     var when = it.deadline || it.event_date;
-    if (upcoming && when && when < today) return false;
+    if (upcoming && !person && when && when < today) return false;
     if (q && (it.title + ' ' + it.summary + ' ' + it.notes + ' ' + it.source).toLowerCase().indexOf(q) < 0) return false;
     return true;
   });
@@ -167,7 +195,10 @@ function render() {
       '<div class="row1"><span class="pill k k-' + esc(it.kind) + '">' + esc(KINDS[it.kind] || it.kind) + '</span>' +
       '<span class="pill">' + esc(REGIONS[it.region] || it.region) + '</span>' +
       it.topics.map(function (t) { return '<span class="pill t-' + esc(t) + '">' + esc(TOPICS[t] || t) + '</span>'; }).join('') +
-      (it.topics.length >= 2 ? '<span class="pill cross">✦ crossover</span>' : '') + '</div>' +
+      (it.topics.length >= 2 ? '<span class="pill cross">✦ crossover</span>' : '') +
+      (Number(it.prestige) ? '<span class="pill prestige">🏛 top institution</span>' : '') +
+      it.people.map(function (p) { return '<span class="pill person" onclick="pickPerson(this.dataset.p)" data-p="' + esc(p) + '">👤 ' + esc(p) + '</span>'; }).join('') +
+      '</div>' +
       '<h3><a href="' + esc(safeUrl(it.url)) + '" target="_blank" rel="noopener">' + esc(it.title) + '</a></h3>' +
       '<div class="dates">' + (it.deadline ? '<span class="deadline">Deadline ' + esc(it.deadline) + '</span>' : '') +
       (it.event_date ? '<span>Event ' + esc(it.event_date) + '</span>' : '') +
@@ -191,6 +222,14 @@ function renderSources() {
   }).join('');
 }
 
+function pickPerson(p) { document.getElementById('person').value = p; render(); }
+function renderGroups() {
+  document.getElementById('groups').innerHTML = Object.keys(GROUPS).map(function (g) {
+    var on = JSON.stringify(GROUPS[g]) === JSON.stringify(GROUP);
+    return '<button class="' + (on ? 'on' : '') + '" onclick="pickGroup(\'' + g + '\')">' + g + '</button>';
+  }).join('');
+}
+function pickGroup(g) { GROUP = GROUPS[g]; document.getElementById('kind').value = ''; renderGroups(); render(); }
 function find(id) { return DATA.items.filter(function (i) { return i.id === id; })[0]; }
 function flag(id, f, v) {
   find(id)[f] = v ? 1 : 0; render();
@@ -226,6 +265,7 @@ function addManual(ev) {
 document.getElementById('topicChips').innerHTML = topicTicks('topic');
 document.getElementById('addTopics').innerHTML = 'Fields: ' + topicTicks('addTopic') + ' <span class="muted">(empty = detect)</span>';
 opts(document.getElementById('kind'), KINDS, 'All types');
+renderGroups();
 opts(document.getElementById('region'), REGIONS, 'India &amp; abroad');
 opts(document.getElementById('addKind'), KINDS, 'Detect');
 opts(document.getElementById('addRegion'), REGIONS, 'Detect');

@@ -59,13 +59,48 @@ TOPIC_TERMS: dict[str, list[str]] = {
 _AI_ACRONYM = re.compile(r"(?<![A-Za-z])A\.?I\.?(?![A-Za-z])")
 
 KIND_TERMS: list[tuple[str, list[str]]] = [
-    # Order matters: the first kind that matches wins.
+    # Order matters: the first kind that matches wins. The title is checked
+    # before the summary, so a title saying "Fellowship" beats a summary
+    # mentioning a conference.
     ("cfp", [
         "call for papers", "call for paper", "call for submissions",
         "call for abstracts", "call for proposals", "call for chapters",
         "call for contributions", "call for participation", "cfp", "c.f.p",
         "submission deadline", "submit your paper", "submissions are invited",
         "papers are invited", "abstracts are invited", "abstract submission",
+    ]),
+    ("position", [
+        "research assistant", "research assistants", "research associate",
+        "research associates", "research fellow", "research scientist",
+        "postdoc", "postdocs", "postdoctoral", "post-doctoral", "post-doc",
+        "phd position", "phd positions", "doctoral position", "phd studentship",
+        "phd scholarship", "funded phd", "assistant professor", "associate professor",
+        "faculty position", "tenure-track", "tenure track", "lecturer in",
+        "vacancy", "vacancies", "we are hiring", "job opening", "job openings",
+        "now hiring", "research position", "research positions", "research internship",
+        "policy analyst", "research analyst", "law clerk", "career opportunity",
+    ]),
+    ("fellowship", [
+        "fellowship", "fellowships", "fellows program", "fellows programme",
+        "visiting fellow", "visiting fellows", "visiting scholar", "visiting scholars",
+        "fellows wanted", "call for fellows", "residency",
+    ]),
+    ("course", [
+        "certificate course", "certificate courses", "certificate programme",
+        "certificate program", "certification", "certification course",
+        "online course", "online courses", "short course", "short courses",
+        "credit course", "credit courses", "executive programme", "executive program",
+        "executive education", "pg diploma", "post graduate diploma",
+        "postgraduate diploma", "diploma", "diploma course", "mooc", "moocs",
+        "e-learning", "course on", "course in", "courses on", "courses in", "new course",
+        "free course", "self-paced", "professional programme",
+        "harvardx", "mitx", "stanfordonline", "coursera", "edx",
+    ]),
+    ("programme", [
+        "scholarship", "scholarships", "llm programme", "ll.m", "master programme",
+        "masters programme", "master's programme", "master of laws", "admissions",
+        "applications open", "internship", "internships", "research grant",
+        "research grants", "grant programme", "prize", "essay competition", "moot",
     ]),
     ("conference", [
         "conference", "symposium", "congress", "annual meeting", "summit",
@@ -80,13 +115,29 @@ KIND_TERMS: list[tuple[str, list[str]]] = [
         "webinar", "lecture", "talk", "panel discussion", "panel", "roundtable",
         "round table", "fireside chat", "book launch", "session", "in conversation",
     ]),
-    ("programme", [
-        "scholarship", "scholarships", "fellowship", "fellowships",
-        "llm programme", "ll.m", "master programme", "masters programme",
-        "master's programme", "phd position", "phd positions", "admissions",
-        "applications open", "visiting researcher", "research assistant",
-        "internship", "grant", "prize", "essay competition", "moot",
-    ]),
+]
+
+# Institutions whose courses, fellowships and jobs get a "top institution" badge.
+PRESTIGE_TERMS = [
+    # Abroad
+    "harvard", "harvardx", "stanford", "yale", "princeton", "mit", "mitx",
+    "massachusetts institute of technology", "oxford", "cambridge", "lse",
+    "london school of economics", "university of chicago", "uchicago", "berkeley",
+    "columbia university", "columbia law", "nyu", "new york university",
+    "university of pennsylvania", "upenn", "wharton", "duke", "georgetown",
+    "cornell", "ucl", "university college london", "kings college london",
+    "eth zurich", "epfl", "max planck", "sciences po", "european university institute",
+    "eui", "toulouse school of economics", "tse", "bocconi", "tilburg", "erasmus",
+    "leiden", "hebrew university", "tel aviv university", "national university of singapore",
+    "nus", "university of toronto", "nber", "cepr", "brookings", "simons institute",
+    "alan turing institute", "oxford internet institute", "berkman klein",
+    "institute for advanced study", "santa fe institute", "codex",
+    # India
+    "iit", "iim", "iisc", "indian institute of science", "isi", "indian statistical institute",
+    "nlsiu", "national law school of india", "nalsar", "nlu delhi",
+    "national law university delhi", "nujs", "jnu", "delhi school of economics",
+    "igidr", "ashoka university", "ncaer", "icrier", "nipfp", "iiit", "tifr",
+    "rbi", "niti aayog",
 ]
 
 INDIA_TERMS = [
@@ -189,14 +240,26 @@ _TOPIC_RE = {k: _compile(v) for k, v in TOPIC_TERMS.items()}
 _KIND_RE = [(k, _compile(v)) for k, v in KIND_TERMS]
 _INDIA_RE = _compile(INDIA_TERMS)
 _ONLINE_RE = _compile(ONLINE_TERMS)
+_PRESTIGE_RE = _compile(PRESTIGE_TERMS)
 
 TOPIC_LABELS = {
     "law": "Law", "economics": "Economics", "ai": "AI", "game_theory": "Game theory",
 }
 KIND_LABELS = {
     "cfp": "Call for papers", "conference": "Conference", "workshop": "Workshop / school",
-    "webinar": "Talk / session", "programme": "Programme / fellowship",
-    "blog": "Blog / news", "paper": "Paper",
+    "webinar": "Talk / session", "course": "Course / certificate",
+    "fellowship": "Fellowship", "position": "Research position / job",
+    "programme": "Degree / scholarship / prize", "blog": "Blog / article", "paper": "Paper",
+}
+# Shortcuts shown above the list
+KIND_GROUPS = {
+    "Events": ["conference", "workshop", "webinar"],
+    "Calls for papers": ["cfp"],
+    "Courses": ["course"],
+    "Fellowships": ["fellowship"],
+    "Positions": ["position"],
+    "Degrees & prizes": ["programme"],
+    "Reading": ["blog", "paper"],
 }
 REGION_LABELS = {"india": "India", "online": "Online", "international": "International"}
 
@@ -209,6 +272,8 @@ class Tags:
     deadline: date | None = None
     event_date: date | None = None
     score: float = 0.0
+    prestige: bool = False
+    people: list[str] = field(default_factory=list)
 
 
 def topics_in(text: str) -> list[str]:
@@ -233,10 +298,25 @@ def region_of(text: str) -> str:
     return "international"
 
 
+def is_prestigious(text: str) -> bool:
+    return bool(_PRESTIGE_RE.search(text))
+
+
+def people_in(text: str, people: list[str] | None) -> list[str]:
+    """Names from the follow list that appear in the text."""
+    return [p for p in people or []
+            if re.search(r"(?<![a-z])" + re.escape(p) + r"(?![a-z])", text, re.I)]
+
+
 def classify(title: str, summary: str = "", *, default_kind: str = "blog",
              source_topics: list[str] | None = None,
-             default_region: str | None = None) -> Tags:
-    """Tag one item. The title counts double when scoring."""
+             default_region: str | None = None, url: str = "",
+             people: list[str] | None = None,
+             source_people: list[str] | None = None) -> Tags:
+    """Tag one item. The title counts double when scoring.
+
+    `people` is the follow list: names found in the text are recorded.
+    `source_people` are the authors of the source (e.g. a personal blog)."""
     text = f"{title}\n{summary}"
     topics = topics_in(text)
     for t in source_topics or []:
@@ -253,10 +333,20 @@ def classify(title: str, summary: str = "", *, default_kind: str = "blog",
     score = len(topics) + 0.5 * len(title_topics)
     if len(topics) >= 2:
         score += 1.0  # an intersection of fields is what we are after
-    if kind in ("cfp", "conference", "workshop"):
+    if kind in ("cfp", "conference", "workshop", "course", "fellowship", "position"):
         score += 0.5
+    # The address counts for prestige ("edx.org/learn/harvard-university-...")
+    url_words = re.sub(r"[^a-z0-9]+", " ", url.lower())
+    prestige = is_prestigious(f"{text} {url_words}")
+    if prestige:
+        score += 1.0
+    found = list(source_people or [])
+    found += [p for p in people_in(text, people) if p not in found]
+    if found:
+        score += 1.0
     return Tags(topics=topics, kind=kind, region=region, deadline=deadline,
-                event_date=event, score=round(score, 2))
+                event_date=event, score=round(score, 2), prestige=prestige,
+                people=found)
 
 
 def parse_any_date(value: str | None) -> date | None:

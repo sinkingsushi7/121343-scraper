@@ -19,7 +19,13 @@ const SAMPLES = [
   ['Webinar: Competition law and pricing algorithms', 'A panel on Zoom, 4-6 May 2027'],
   ['He said the Thai court ruled', 'nothing else'],
   ['EMLE scholarships', 'Applications open until 2027-03-01 for the master programme in law and economics'],
+  ['Postdoctoral position in AI governance', 'Oxford Internet Institute. Apply by 1 Feb 2027.'],
+  ['Berkman Klein Center Fellowship 2027-28', 'For work on law and AI'],
+  ['Certificate Course on AI and Law', 'NALSAR Pro, online, starts 5 March 2027'],
+  ['New paper on kidney exchange and market design', 'by Alvin Roth'],
+  ['Rothschild report on markets', 'nothing about people'],
 ];
+const PEOPLE = ['Alvin Roth', 'Gillian Hadfield'];
 
 test('JS tagging matches the Python version', () => {
   const py = execFileSync('python3', ['-c', `
@@ -28,14 +34,15 @@ sys.path.insert(0, ${JSON.stringify(path.join(__dirname, '..'))})
 from radar.classify import classify
 out = []
 for t, s in json.load(sys.stdin):
-    r = classify(t, s)
+    r = classify(t, s, people=${JSON.stringify(PEOPLE)})
     out.append(dict(topics=r.topics, kind=r.kind, region=r.region,
         deadline=r.deadline.isoformat() if r.deadline else '',
-        event=r.event_date.isoformat() if r.event_date else '', score=r.score))
+        event=r.event_date.isoformat() if r.event_date else '', score=r.score,
+        prestige=r.prestige, people=r.people))
 print(json.dumps(out))`], { input: JSON.stringify(SAMPLES) });
   const expected = JSON.parse(py);
   SAMPLES.forEach(([t, s], i) => {
-    const js = JSON.parse(JSON.stringify(ctx.classifyItem(t, s)));
+    const js = JSON.parse(JSON.stringify(ctx.classifyItem(t, s, { people: PEOPLE })));
     assert.deepStrictEqual(js, expected[i], t);
   });
 });
@@ -57,6 +64,9 @@ test('HTML link picking', () => {
     <a href="https://www.linkedin.com/company/x">Follow our conference on LinkedIn</a>
     <a href="/about">About the association and members</a>`;
   const items = ctx.parseHtmlLinks_(html, 'https://society.org/');
+  const courses = ctx.parseHtmlLinks_('<a href="/learn/law/harvard-university-contract-law">Contract Law: From Trust to Promise</a>',
+    'https://www.edx.org/learn/law', '/learn/[a-z0-9-]+/[a-z0-9-]+');
+  assert.strictEqual(courses.length, 1);
   assert.deepStrictEqual(JSON.parse(JSON.stringify(items.map(i => i.url))), ['https://society.org/events/2027-annual-meeting']);
   assert.match(items[0].summary, /20 January 2027/);
 });

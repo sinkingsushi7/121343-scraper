@@ -14,9 +14,48 @@ var SETTINGS = {
   minTopics: 1,
   minScore: 1.0,
   maxAgeDays: 180,
-  refreshHours: 12,
+  refreshHours: 6,      // 1, 2, 4, 6, 8 or 12
   respectRobotsTxt: true
 };
+
+// People whose names get a badge wherever they appear. To follow someone's own
+// blog, add it to SOURCES with authors: ['Their Name'].
+var PEOPLE = [
+  "Eric Posner",
+  "Cass Sunstein",
+  "Lawrence Solum",
+  "Ariel Ezrachi",
+  "Maurice Stucke",
+  "Anu Bradford",
+  "Lina Khan",
+  "Tim Wu",
+  "Luigi Zingales",
+  "Jean Tirole",
+  "Gillian Hadfield",
+  "Ryan Calo",
+  "Frank Pasquale",
+  "Margot Kaminski",
+  "Lawrence Lessig",
+  "Arvind Narayanan",
+  "Sayash Kapoor",
+  "Daron Acemoglu",
+  "Joshua Gans",
+  "Avi Goldfarb",
+  "Ajay Agrawal",
+  "Alvin Roth",
+  "Paul Milgrom",
+  "Eric Maskin",
+  "Tim Roughgarden",
+  "Ariel Rubinstein",
+  "Kevin Bryan",
+  "Ajay Shah",
+  "Shruti Rajagopalan",
+  "Pranay Kotasthane",
+  "Rahul Matthan",
+  "Apar Gupta",
+  "Smriti Parsheera",
+  "Malavika Raghavan"
+];
 
 var SOURCES = [
   // Calls for papers
@@ -54,6 +93,40 @@ var SOURCES = [
   { name: 'LPE Project', type: 'rss', url: 'https://lpeproject.org/feed/', topics: ['law'], minTopics: 2, kind: 'blog' },
   { name: 'Marginal Revolution', type: 'rss', url: 'https://marginalrevolution.com/feed', topics: ['economics'], minTopics: 3, kind: 'blog' },
   { name: 'SpicyIP', type: 'rss', url: 'https://spicyip.com/feed', topics: ['law'], region: 'india', minTopics: 2, kind: 'blog' },
+  // People
+  {"name": "Legal Theory Blog (Lawrence Solum)", "type": "rss", "url": "https://lsolum.typepad.com/legaltheory/atom.xml", "authors": ["Lawrence Solum"], "topics": ["law"], "minTopics": 2, "kind": "blog"},
+  {"name": "Eric Posner's blog", "type": "rss", "url": "https://ericposner.com/feed/", "authors": ["Eric Posner"], "topics": ["law"], "kind": "blog"},
+  {"name": "A Fine Theorem (Kevin Bryan)", "type": "rss", "url": "https://afinetheorem.wordpress.com/feed/", "authors": ["Kevin Bryan"], "topics": ["economics"], "kind": "blog"},
+  {"name": "Turing's Invisible Hand (algorithmic game theory)", "type": "rss", "url": "https://agtb.wordpress.com/feed/", "topics": ["game_theory", "ai"], "kind": "blog"},
+  {"name": "AI Snake Oil (Arvind Narayanan & Sayash Kapoor)", "type": "rss", "url": "https://www.aisnakeoil.com/feed", "authors": ["Arvind Narayanan", "Sayash Kapoor"], "topics": ["ai"], "kind": "blog"},
+  {"name": "Ajay Shah's blog", "type": "rss", "url": "https://ajayshahblog.blogspot.com/feeds/posts/default", "authors": ["Ajay Shah"], "topics": ["economics"], "region": "india", "minTopics": 2, "kind": "blog"},
+  {"name": "Anticipating the Unintended (Pranay Kotasthane)", "type": "rss", "url": "https://publicpolicy.substack.com/feed", "authors": ["Pranay Kotasthane"], "topics": ["economics"], "region": "india", "minTopics": 2, "kind": "blog"},
+  {"name": "News: writing by people you follow", "type": "google_news", "query": "(\"Gillian Hadfield\" OR \"Alvin Roth\" OR \"Eric Posner\" OR \"Anu Bradford\" OR \"Ariel Ezrachi\" OR \"Daron Acemoglu\") (AI OR law OR market)", "country": "US", "kind": "blog"},
+  // Courses
+  {"name": "edX: law courses", "type": "html", "url": "https://www.edx.org/learn/law", "linkPattern": "/learn/[a-z0-9-]+/[a-z0-9-]+", "topics": ["law"], "kind": "course"},
+  {"name": "edX: game theory courses", "type": "html", "url": "https://www.edx.org/learn/game-theory", "linkPattern": "/learn/[a-z0-9-]+/[a-z0-9-]+", "topics": ["game_theory"], "kind": "course"},
+  {"name": "edX: AI courses (crossover only)", "type": "html", "url": "https://www.edx.org/learn/artificial-intelligence", "linkPattern": "/learn/[a-z0-9-]+/[a-z0-9-]+", "topics": ["ai"], "minTopics": 2, "kind": "course"},
+  {"name": "NALSAR Pro (online certificate courses)", "type": "html", "url": "https://nalsarpro.org/", "linkPattern": "course|certificate|diploma|programme", "topics": ["law"], "region": "india", "prestige": true, "defaultKind": "course"},
+  {"name": "NLSIU (professional and continuing education)", "type": "html", "url": "https://www.nls.ac.in/", "linkPattern": "course|certificate|diploma|programme|pace", "topics": ["law"], "region": "india", "prestige": true, "defaultKind": "course"},
+  {"name": "Takshashila (public policy courses and fellowships)", "type": "html", "url": "https://takshashila.org.in/", "linkPattern": "course|certificate|programme|fellowship|gcpp", "topics": ["economics"], "region": "india", "defaultKind": "course"},
+  {"name": "News: certificate courses abroad", "type": "google_news", "query": "(\"certificate course\" OR \"online course\" OR \"executive programme\" OR \"short course\") (\"law and economics\" OR \"AI governance\" OR \"AI and law\" OR \"game theory\" OR \"competition law\")", "country": "US", "defaultKind": "course"},
+  {"name": "News: certificate courses in India", "type": "google_news", "query": "(\"certificate course\" OR \"online course\" OR \"diploma\") (\"artificial intelligence\" OR \"law and technology\" OR \"competition law\" OR \"law and economics\") (NLSIU OR NALSAR OR \"NLU Delhi\" OR IIM OR IIT)", "defaultKind": "course"},
+  // Fellowships
+  {"name": "Berkman Klein Center fellowships", "type": "html", "url": "https://cyber.harvard.edu/getinvolved/fellowships", "linkPattern": "fellow|apply|application", "topics": ["law", "ai"], "defaultKind": "fellowship", "prestige": true},
+  {"name": "GovAI (Centre for the Governance of AI) opportunities", "type": "html", "url": "https://www.governance.ai/opportunities", "linkPattern": "fellow|research|position|apply|opportunit", "topics": ["ai", "law"], "defaultKind": "fellowship"},
+  {"name": "Institute for Law & AI", "type": "html", "url": "https://law-ai.org/", "linkPattern": "fellow|position|career|apply|opportunit", "topics": ["law", "ai"], "defaultKind": "fellowship"},
+  {"name": "Yale Information Society Project", "type": "html", "url": "https://law.yale.edu/isp", "linkPattern": "fellow|join|apply", "topics": ["law", "ai"], "defaultKind": "fellowship", "prestige": true},
+  {"name": "News: fellowships abroad", "type": "google_news", "query": "(fellowship OR fellowships) (\"AI governance\" OR \"law and technology\" OR \"law and economics\" OR \"tech policy\" OR \"market design\")", "country": "US", "defaultKind": "fellowship"},
+  {"name": "News: fellowships in India", "type": "google_news", "query": "fellowship (\"technology policy\" OR \"AI policy\" OR \"law and economics\" OR \"public policy\") India 2027", "defaultKind": "fellowship"},
+  // Positions
+  {"name": "jobs.ac.uk: law (crossover only)", "type": "rss", "url": "https://www.jobs.ac.uk/feeds/subject-areas/law", "topics": ["law"], "minTopics": 2, "kind": "position"},
+  {"name": "jobs.ac.uk: economics (crossover only)", "type": "rss", "url": "https://www.jobs.ac.uk/feeds/subject-areas/economics", "topics": ["economics"], "minTopics": 2, "kind": "position"},
+  {"name": "EconJobMarket", "type": "html", "url": "https://econjobmarket.org/positions", "linkPattern": "/positions/\\d+", "topics": ["economics"], "minTopics": 2, "kind": "position"},
+  {"name": "Vidhi Centre for Legal Policy careers", "type": "html", "url": "https://vidhilegalpolicy.in/careers/", "linkPattern": "career|position|fellow|associate|analyst|intern", "topics": ["law"], "region": "india", "defaultKind": "position"},
+  {"name": "News: research positions abroad", "type": "google_news", "query": "(\"research assistant\" OR postdoc OR \"postdoctoral\" OR \"research fellow\" OR \"PhD position\") (\"law and economics\" OR \"AI governance\" OR \"game theory\" OR \"AI and law\")", "country": "US", "defaultKind": "position"},
+  {"name": "News: research positions in India", "type": "google_news", "query": "(\"research assistant\" OR \"research associate\" OR \"research fellow\") (law OR economics) (AI OR \"technology policy\" OR \"competition\") India", "defaultKind": "position"},
+  // Papers
+  {"name": "NBER new working papers (crossover only)", "type": "rss", "url": "https://www.nber.org/rss/new.xml", "topics": ["economics"], "minTopics": 2, "kind": "paper", "prestige": true},
   // Papers
   { name: 'arXiv: game theory x law', type: 'rss', kind: 'paper', topics: ['game_theory'], minTopics: 2,
     url: 'https://export.arxiv.org/api/query?search_query=cat:cs.GT+AND+(abs:law+OR+abs:legal+OR+abs:regulation+OR+abs:court)&sortBy=submittedDate&sortOrder=descending&max_results=40' }
@@ -61,7 +134,7 @@ var SOURCES = [
 
 var COLUMNS = ['id', 'title', 'url', 'summary', 'source', 'kind', 'region', 'topics', 'deadline',
   'event_date', 'published', 'score', 'first_seen', 'last_seen', 'starred', 'hidden', 'manual',
-  'notes', 'title_key'];
+  'notes', 'title_key', 'prestige', 'people'];
 var SOURCE_COLUMNS = ['name', 'last_run', 'ok', 'found', 'kept', 'message'];
 
 // ---------------------------------------------------------------------------
@@ -96,10 +169,9 @@ function getSpreadsheet_() {
 
 function ensureSheet_(ss, name, cols) {
   var sh = ss.getSheetByName(name) || ss.insertSheet(name);
-  if (sh.getLastRow() === 0) {
-    sh.appendRow(cols);
-    sh.setFrozenRows(1);
-  }
+  // (Re)write the header, so a sheet made by an older version gains new columns.
+  sh.getRange(1, 1, 1, cols.length).setValues([cols]);
+  sh.setFrozenRows(1);
   return sh;
 }
 
@@ -118,7 +190,15 @@ function scrapeAll() {
     var yesterday = isoDaysAgo_(1);
     var totalNew = 0, totalKept = 0, failures = 0;
 
-    SOURCES.forEach(function (src) {
+    // Apps Script stops a run after 6 minutes. Work through the sources in a
+    // circle and stop after 4.5 minutes; the next run carries on from there.
+    var props = PropertiesService.getScriptProperties();
+    var startAt = Number(props.getProperty('NEXT_SOURCE') || 0) % SOURCES.length;
+    var began = Date.now(), done = 0;
+    var order = SOURCES.slice(startAt).concat(SOURCES.slice(0, startAt));
+    order.forEach(function (src) {
+      if (Date.now() - began > 270000) return;
+      done++;
       if (src.enabled === false) return;
       var raw;
       try {
@@ -131,8 +211,9 @@ function scrapeAll() {
       var kept = 0, minTopics = src.minTopics || SETTINGS.minTopics;
       raw.forEach(function (it) {
         if (it.published && it.published < cutoff) return;
-        var t = classifyItem(it.title, it.summary + ' ' + (it.location || ''), {
-          defaultKind: src.defaultKind || 'blog', sourceTopics: src.topics, defaultRegion: src.region
+        var t = classifyItem(it.title, it.summary + ' ' + (it.location || '') + ' ' + (it.author || ''), {
+          defaultKind: src.defaultKind || 'blog', sourceTopics: src.topics, defaultRegion: src.region,
+          url: it.url, people: PEOPLE, sourcePeople: src.authors
         });
         if (src.kind) t.kind = src.kind;
         var eventDate = it.event || t.event;
@@ -143,24 +224,36 @@ function scrapeAll() {
         if (upsert_(store, {
           title: it.title, url: it.url, summary: it.summary, source: src.name, kind: t.kind,
           region: t.region, topics: t.topics.join(','), deadline: t.deadline, event_date: eventDate,
-          published: it.published || '', score: t.score
+          published: it.published || '', score: t.score,
+          prestige: (t.prestige || src.prestige) ? 1 : 0, people: t.people.join(',')
         }, false)) totalNew++;
       });
       totalKept += kept;
       health.push([src.name, new Date().toISOString(), true, raw.length, kept, '']);
     });
 
+    props.setProperty('NEXT_SOURCE', String((startAt + done) % SOURCES.length));
     saveItems_(ss, store);
-    var sh = ss.getSheetByName('Sources');
-    sh.clearContents();
-    sh.getRange(1, 1, 1, SOURCE_COLUMNS.length).setValues([SOURCE_COLUMNS]);
-    if (health.length) sh.getRange(2, 1, health.length, SOURCE_COLUMNS.length).setValues(health);
-    var summary = totalNew + ' new, ' + totalKept + ' relevant, ' + failures + ' source(s) failed';
+    saveHealth_(ss, health);
+    var summary = totalNew + ' new, ' + totalKept + ' relevant, ' + failures + ' source(s) failed' +
+      (done < SOURCES.length ? ' (' + (SOURCES.length - done) + ' sources left for the next run)' : '');
     PropertiesService.getScriptProperties().setProperty('LAST_SUMMARY', today + ': ' + summary);
     return summary;
   } finally {
     lock.releaseLock();
   }
+}
+
+/** Update the Sources sheet with this run's rows, keeping rows of sources not run. */
+function saveHealth_(ss, health) {
+  var sh = ss.getSheetByName('Sources');
+  var old = sh.getDataRange().getValues().slice(1), byName = {};
+  old.forEach(function (r) { if (r[0]) byName[r[0]] = r; });
+  health.forEach(function (r) { byName[r[0]] = r; });
+  var rows = SOURCES.map(function (s) { return byName[s.name]; }).filter(Boolean);
+  sh.clearContents();
+  sh.getRange(1, 1, 1, SOURCE_COLUMNS.length).setValues([SOURCE_COLUMNS]);
+  if (rows.length) sh.getRange(2, 1, rows.length, SOURCE_COLUMNS.length).setValues(rows);
 }
 
 function fetchSource_(src) {
@@ -173,7 +266,7 @@ function fetchSource_(src) {
   var text = fetchText_(url);
   if (src.type === 'rss' || src.type === 'google_news') return parseFeed_(text);
   if (src.type === 'ical') return parseIcs_(text, url);
-  if (src.type === 'html') return parseHtmlLinks_(text, url);
+  if (src.type === 'html') return parseHtmlLinks_(text, url, src.linkPattern);
   throw new Error('Unknown source type ' + src.type);
 }
 
@@ -255,7 +348,9 @@ function parseFeed_(xml) {
         if (!link || (rel && rel.getValue() === 'alternate')) link = l.getAttribute('href').getValue();
       });
       var updated = e.getChildText('published', atom) || e.getChildText('updated', atom);
+      var au = e.getChild('author', atom);
       out.push({ title: cleanText_(e.getChildText('title', atom), 300), url: link,
+        author: au ? cleanText_(au.getChildText('name', atom), 200) : '',
         summary: cleanText_(e.getChildText('summary', atom) || e.getChildText('content', atom)),
         published: updated ? isoFromDate_(new Date(updated)) : '' });
     });
@@ -263,7 +358,9 @@ function parseFeed_(xml) {
     var channel = root.getChild('channel') || root;
     channel.getChildren('item').forEach(function (i) {
       var pub = i.getChildText('pubDate');
+      var dc = XmlService.getNamespace('dc', 'http://purl.org/dc/elements/1.1/');
       out.push({ title: cleanText_(i.getChildText('title'), 300), url: (i.getChildText('link') || '').trim(),
+        author: cleanText_(i.getChildText('creator', dc) || i.getChildText('author'), 200),
         summary: cleanText_(i.getChildText('description')),
         published: pub ? isoFromDate_(new Date(pub)) : '' });
     });
@@ -295,13 +392,14 @@ function parseIcs_(text, baseUrl) {
 var EVENTISH = /call for|cfp|conference|symposium|workshop|summer school|winter school|webinar|seminar|colloquium|lecture|panel|roundtable|annual meeting|congress|summit|fellowship|scholarship|programme|program|submission|deadline|event|talk|session/i;
 var SKIP_HREF = /^(mailto:|tel:|javascript:|#)|google\.com\/calendar|[?&]ical=|\.(ics|jpg|jpeg|png|gif|zip)$|\/(login|signin|share|tag|category)\/|\/\/(?:www\.)?(?:facebook|twitter|x|linkedin|instagram|youtube)\.com/i;
 
-function parseHtmlLinks_(html, baseUrl) {
+function parseHtmlLinks_(html, baseUrl, linkPattern) {
+  var want = linkPattern ? new RegExp(linkPattern, 'i') : EVENTISH;
   html = html.replace(/<(script|style|noscript|nav|header|footer)[\s\S]*?<\/\1>/gi, ' ');
   var out = [], seen = {}, re = /<a\b[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi, m;
   while ((m = re.exec(html)) !== null) {
     var href = m[1].trim(), title = cleanText_(m[2], 300);
     if (SKIP_HREF.test(href) || title.length < 12) continue;
-    if (!EVENTISH.test(title) && !EVENTISH.test(href)) continue;
+    if (!want.test(title) && !want.test(href)) continue;
     var url = absoluteUrl_(href, baseUrl);
     if (seen[url] || url === baseUrl) continue;
     seen[url] = true;
@@ -401,6 +499,7 @@ function getData() {
   return JSON.stringify({
     items: store.rows,
     sources: src.map(function (r) { var o = {}; SOURCE_COLUMNS.forEach(function (c, i) { o[c] = r[i]; }); return o; }),
+    people: PEOPLE,
     lastSummary: PropertiesService.getScriptProperties().getProperty('LAST_SUMMARY') || '',
     sheetUrl: ss.getUrl()
   });
@@ -438,7 +537,7 @@ function updateRow_(id, fn) {
 function addManual(form) {
   var title = String(form.title || '').trim(), url = String(form.url || '').trim();
   if (!title || !/^https?:\/\//.test(url)) throw new Error('A title and a link starting with http(s):// are needed.');
-  var t = classifyItem(title, form.summary || '');
+  var t = classifyItem(title, form.summary || '', { url: url, people: PEOPLE });
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
@@ -448,7 +547,8 @@ function addManual(form) {
       kind: form.kind || t.kind, region: form.region || t.region,
       topics: (form.topics && form.topics.length ? form.topics : t.topics).join(','),
       deadline: form.deadline || t.deadline, event_date: form.event_date || t.event,
-      published: isoToday_(), score: t.score + 2, notes: form.notes || ''
+      published: isoToday_(), score: t.score + 2, notes: form.notes || '',
+      prestige: t.prestige ? 1 : 0, people: t.people.join(',')
     }, true);
     saveItems_(ss, store);
   } finally { lock.releaseLock(); }

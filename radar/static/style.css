@@ -61,3 +61,14 @@ table.sources th, table.sources td { text-align: left; padding: .4rem .5rem; bor
 table.sources tr.off { opacity: .5; }
 td.ok { color: #027a48; } td.bad { color: #b42318; max-width: 20rem; overflow-wrap: anywhere; }
 @media (max-width: 640px) { .top nav { margin-left: 0; } }
+.groups { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .8rem; }
+.groups a { padding: .25rem .75rem; border-radius: 999px; background: #fff; border: 1px solid var(--line);
+  color: var(--ink); text-decoration: none; font-size: .9rem; }
+.groups a.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+.tag.prestige { background: #e8eefb; color: #1e3a8a; }
+.tag.person { background: #eaf6ef; color: #05603a; text-decoration: none; }
+.kind-course { background: #0e7490; }
+.kind-fellowship { background: #9d174d; }
+.kind-position { background: #4d7c0f; }
+.kind-paper, .kind-blog { background: #57534e; }
+ul.people { columns: 2; padding-left: 1.2rem; }

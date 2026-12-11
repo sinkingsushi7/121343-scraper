@@ -67,6 +67,7 @@ def _run(cfg: dict, db: DB, only: str | None) -> str:
     fetcher = Fetcher(delay=float(s.get("delay_seconds", 1.0)),
                       respect_robots=bool(s.get("respect_robots_txt", True)))
     min_score = float(s.get("min_score", 1.0))
+    people = cfg.get("people", {}).get("names", [])
     max_age = int(s.get("max_age_days", 180))
     cutoff = (date.today() - timedelta(days=max_age)).isoformat()
     total_new = total_kept = failures = 0
@@ -91,10 +92,12 @@ def _run(cfg: dict, db: DB, only: str | None) -> str:
             if it.published and it.published < cutoff:
                 continue
             tags = classify.classify(
-                it.title, f"{it.summary} {it.location}",
+                it.title, f"{it.summary} {it.location} {it.author}",
                 default_kind=src.get("default_kind", "blog"),
                 source_topics=src.get("topics"),
                 default_region=src.get("region"),
+                url=it.url, people=people,
+                source_people=src.get("authors"),
             )
             if src.get("kind"):
                 tags.kind = src["kind"]
@@ -111,6 +114,7 @@ def _run(cfg: dict, db: DB, only: str | None) -> str:
                 kind=tags.kind, region=tags.region, topics=tags.topics,
                 deadline=tags.deadline, event_date=event_date,
                 published=it.published, score=tags.score, location=it.location,
+                prestige=tags.prestige or bool(src.get("prestige")), people=tags.people,
             )
         db.record_source(name, True, len(raw), kept)
         log.info("%s: %d found, %d kept, %d new", name, len(raw), kept, new)

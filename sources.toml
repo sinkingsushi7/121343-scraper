@@ -9,7 +9,10 @@
 #   min_topics    how many fields an item must touch to be kept (default below).
 #                 Use 2 for broad feeds so only crossover items get through.
 #   region        india | online | international: used when nothing in the text says otherwise
-#   kind          force a type (cfp, conference, workshop, webinar, programme, blog, paper)
+#   kind          force a type: cfp, conference, workshop, webinar, course, fellowship,
+#                 position, programme, blog, paper
+#   authors       for a personal blog or newsletter: who writes it (shown as a badge)
+#   prestige      true marks everything from here as from a top institution
 #   default_kind  type to use when nothing in the text gives one away (default: blog)
 #   follow        html only: open this many of the found links to read dates from them
 #   link_pattern  html only: regex a link's text or address must match (default: event words)
@@ -26,6 +29,24 @@ max_age_days = 180      # skip feed posts older than this
 refresh_hours = 12      # background refresh while `python -m radar serve` runs (0 = off)
 delay_seconds = 1.0     # pause between two requests to the same site
 respect_robots_txt = true
+
+# People whose names get a badge wherever they appear (talks, papers, posts,
+# fellowships they lead). To follow someone's own writing, also add their blog
+# or Substack as a source below with `authors = ["Their Name"]`.
+[people]
+names = [
+  # Law & economics, antitrust and regulation
+  "Eric Posner", "Cass Sunstein", "Lawrence Solum", "Ariel Ezrachi", "Maurice Stucke",
+  "Anu Bradford", "Lina Khan", "Tim Wu", "Luigi Zingales", "Jean Tirole",
+  # AI, law and governance
+  "Gillian Hadfield", "Ryan Calo", "Frank Pasquale", "Margot Kaminski", "Lawrence Lessig",
+  "Arvind Narayanan", "Sayash Kapoor", "Daron Acemoglu", "Joshua Gans", "Avi Goldfarb", "Ajay Agrawal",
+  # Game theory and market design
+  "Alvin Roth", "Paul Milgrom", "Eric Maskin", "Tim Roughgarden", "Ariel Rubinstein", "Kevin Bryan",
+  # India
+  "Ajay Shah", "Shruti Rajagopalan", "Pranay Kotasthane", "Rahul Matthan", "Apar Gupta",
+  "Smriti Parsheera", "Malavika Raghavan",
+]
 
 # --------------------------------------------------------------------------
 # Calls for papers
@@ -310,8 +331,286 @@ min_topics = 2
 kind = "blog"
 
 # --------------------------------------------------------------------------
+# Writing by people in the field (personal blogs and newsletters)
+# --------------------------------------------------------------------------
+[[source]]
+name = "Legal Theory Blog (Lawrence Solum)"
+type = "rss"
+url = "https://lsolum.typepad.com/legaltheory/atom.xml"
+group = "People"
+authors = ["Lawrence Solum"]
+topics = ["law"]
+min_topics = 2
+kind = "blog"
+
+[[source]]
+name = "Eric Posner's blog"
+type = "rss"
+url = "https://ericposner.com/feed/"
+group = "People"
+authors = ["Eric Posner"]
+topics = ["law"]
+kind = "blog"
+
+[[source]]
+name = "A Fine Theorem (Kevin Bryan)"
+type = "rss"
+url = "https://afinetheorem.wordpress.com/feed/"
+group = "People"
+authors = ["Kevin Bryan"]
+topics = ["economics"]
+kind = "blog"
+
+[[source]]
+name = "Turing's Invisible Hand (algorithmic game theory)"
+type = "rss"
+url = "https://agtb.wordpress.com/feed/"
+group = "People"
+topics = ["game_theory", "ai"]
+kind = "blog"
+
+[[source]]
+name = "AI Snake Oil (Arvind Narayanan & Sayash Kapoor)"
+type = "rss"
+url = "https://www.aisnakeoil.com/feed"
+group = "People"
+authors = ["Arvind Narayanan", "Sayash Kapoor"]
+topics = ["ai"]
+kind = "blog"
+
+[[source]]
+name = "Ajay Shah's blog"
+type = "rss"
+url = "https://ajayshahblog.blogspot.com/feeds/posts/default"
+group = "People"
+authors = ["Ajay Shah"]
+topics = ["economics"]
+region = "india"
+min_topics = 2
+kind = "blog"
+
+[[source]]
+name = "Anticipating the Unintended (Pranay Kotasthane)"
+type = "rss"
+url = "https://publicpolicy.substack.com/feed"
+group = "People"
+authors = ["Pranay Kotasthane"]
+topics = ["economics"]
+region = "india"
+min_topics = 2
+kind = "blog"
+
+[[source]]
+name = "News: writing by people you follow"
+type = "google_news"
+query = '("Gillian Hadfield" OR "Alvin Roth" OR "Eric Posner" OR "Anu Bradford" OR "Ariel Ezrachi" OR "Daron Acemoglu") (AI OR law OR market)'
+group = "People"
+country = "US"
+kind = "blog"
+
+# --------------------------------------------------------------------------
+# Courses: credit and certificate courses
+# --------------------------------------------------------------------------
+[[source]]
+name = "edX: law courses"
+type = "html"
+url = "https://www.edx.org/learn/law"
+link_pattern = "/learn/[a-z0-9-]+/[a-z0-9-]+"
+group = "Courses"
+topics = ["law"]
+kind = "course"
+
+[[source]]
+name = "edX: game theory courses"
+type = "html"
+url = "https://www.edx.org/learn/game-theory"
+link_pattern = "/learn/[a-z0-9-]+/[a-z0-9-]+"
+group = "Courses"
+topics = ["game_theory"]
+kind = "course"
+
+[[source]]
+name = "edX: AI courses (crossover only)"
+type = "html"
+url = "https://www.edx.org/learn/artificial-intelligence"
+link_pattern = "/learn/[a-z0-9-]+/[a-z0-9-]+"
+group = "Courses"
+topics = ["ai"]
+min_topics = 2
+kind = "course"
+
+[[source]]
+name = "NALSAR Pro (online certificate courses)"
+type = "html"
+url = "https://nalsarpro.org/"
+link_pattern = "course|certificate|diploma|programme"
+group = "Courses"
+topics = ["law"]
+region = "india"
+prestige = true
+default_kind = "course"
+
+[[source]]
+name = "NLSIU (professional and continuing education)"
+type = "html"
+url = "https://www.nls.ac.in/"
+link_pattern = "course|certificate|diploma|programme|pace"
+group = "Courses"
+topics = ["law"]
+region = "india"
+prestige = true
+default_kind = "course"
+
+[[source]]
+name = "Takshashila (public policy courses and fellowships)"
+type = "html"
+url = "https://takshashila.org.in/"
+link_pattern = "course|certificate|programme|fellowship|gcpp"
+group = "Courses"
+topics = ["economics"]
+region = "india"
+default_kind = "course"
+
+[[source]]
+name = "News: certificate courses abroad"
+type = "google_news"
+query = '("certificate course" OR "online course" OR "executive programme" OR "short course") ("law and economics" OR "AI governance" OR "AI and law" OR "game theory" OR "competition law")'
+group = "Courses"
+country = "US"
+default_kind = "course"
+
+[[source]]
+name = "News: certificate courses in India"
+type = "google_news"
+query = '("certificate course" OR "online course" OR "diploma") ("artificial intelligence" OR "law and technology" OR "competition law" OR "law and economics") (NLSIU OR NALSAR OR "NLU Delhi" OR IIM OR IIT)'
+group = "Courses"
+default_kind = "course"
+
+# --------------------------------------------------------------------------
+# Fellowships
+# --------------------------------------------------------------------------
+[[source]]
+name = "Berkman Klein Center fellowships"
+type = "html"
+url = "https://cyber.harvard.edu/getinvolved/fellowships"
+link_pattern = "fellow|apply|application"
+group = "Fellowships"
+topics = ["law", "ai"]
+default_kind = "fellowship"
+prestige = true
+
+[[source]]
+name = "GovAI (Centre for the Governance of AI) opportunities"
+type = "html"
+url = "https://www.governance.ai/opportunities"
+link_pattern = "fellow|research|position|apply|opportunit"
+group = "Fellowships"
+topics = ["ai", "law"]
+default_kind = "fellowship"
+
+[[source]]
+name = "Institute for Law & AI"
+type = "html"
+url = "https://law-ai.org/"
+link_pattern = "fellow|position|career|apply|opportunit"
+group = "Fellowships"
+topics = ["law", "ai"]
+default_kind = "fellowship"
+
+[[source]]
+name = "Yale Information Society Project"
+type = "html"
+url = "https://law.yale.edu/isp"
+link_pattern = "fellow|join|apply"
+group = "Fellowships"
+topics = ["law", "ai"]
+default_kind = "fellowship"
+prestige = true
+
+[[source]]
+name = "News: fellowships abroad"
+type = "google_news"
+query = '(fellowship OR fellowships) ("AI governance" OR "law and technology" OR "law and economics" OR "tech policy" OR "market design")'
+group = "Fellowships"
+country = "US"
+default_kind = "fellowship"
+
+[[source]]
+name = "News: fellowships in India"
+type = "google_news"
+query = 'fellowship ("technology policy" OR "AI policy" OR "law and economics" OR "public policy") India 2027'
+group = "Fellowships"
+default_kind = "fellowship"
+
+# --------------------------------------------------------------------------
+# Research positions and jobs
+# --------------------------------------------------------------------------
+[[source]]
+name = "jobs.ac.uk: law (crossover only)"
+type = "rss"
+url = "https://www.jobs.ac.uk/feeds/subject-areas/law"
+group = "Positions"
+topics = ["law"]
+min_topics = 2
+kind = "position"
+
+[[source]]
+name = "jobs.ac.uk: economics (crossover only)"
+type = "rss"
+url = "https://www.jobs.ac.uk/feeds/subject-areas/economics"
+group = "Positions"
+topics = ["economics"]
+min_topics = 2
+kind = "position"
+
+[[source]]
+name = "EconJobMarket"
+type = "html"
+url = "https://econjobmarket.org/positions"
+link_pattern = "/positions/\\d+"
+group = "Positions"
+topics = ["economics"]
+min_topics = 2
+kind = "position"
+
+[[source]]
+name = "Vidhi Centre for Legal Policy careers"
+type = "html"
+url = "https://vidhilegalpolicy.in/careers/"
+link_pattern = "career|position|fellow|associate|analyst|intern"
+group = "Positions"
+topics = ["law"]
+region = "india"
+default_kind = "position"
+
+[[source]]
+name = "News: research positions abroad"
+type = "google_news"
+query = '("research assistant" OR postdoc OR "postdoctoral" OR "research fellow" OR "PhD position") ("law and economics" OR "AI governance" OR "game theory" OR "AI and law")'
+group = "Positions"
+country = "US"
+default_kind = "position"
+
+[[source]]
+name = "News: research positions in India"
+type = "google_news"
+query = '("research assistant" OR "research associate" OR "research fellow") (law OR economics) (AI OR "technology policy" OR "competition") India'
+group = "Positions"
+default_kind = "position"
+
+# --------------------------------------------------------------------------
 # New papers
 # --------------------------------------------------------------------------
+[[source]]
+name = "NBER new working papers (crossover only)"
+type = "rss"
+url = "https://www.nber.org/rss/new.xml"
+group = "Papers"
+topics = ["economics"]
+min_topics = 2
+kind = "paper"
+prestige = true
+
 [[source]]
 name = "arXiv: game theory x law & regulation"
 type = "rss"

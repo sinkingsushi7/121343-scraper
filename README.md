@@ -1,28 +1,54 @@
 # LEAG Radar
 
-LEAG stands for **L**aw, **E**conomics, **A**I and **G**ame theory. LEAG Radar is a personal website that collects
-conferences, calls for papers, workshops and schools, talks and webinars, programmes and fellowships, and blog
-posts in these fields, from India and abroad. It shows them in one filterable list.
+LEAG stands for **L**aw, **E**conomics, **A**I and **G**ame theory. LEAG Radar is a personal website that collects,
+from India and abroad, in these fields:
+
+- **Events:** conferences, workshops and summer schools, talks and webinars
+- **Calls for papers**
+- **Courses:** credit and certificate courses, with a badge for top institutions
+- **Fellowships**
+- **Research positions:** research assistant, postdoc, PhD and faculty jobs
+- **Degrees, scholarships and prizes**
+- **Reading:** articles, blog posts and papers, including writing by people you follow
+
+It shows them in one filterable list.
 
 It comes in two versions. Both have the same features:
 
 | | Runs where | Data kept in | Refreshes |
 |---|---|---|---|
 | **A. Local** (`radar/`) | your computer, at http://127.0.0.1:8000 | `data/radar.db` (SQLite) | every 12 h while running, or on a button press |
-| **B. Google Apps Script** (`apps-script/`) | script.google.com, as a private web app | a Google Sheet | every 12 h automatically, also when your computer is off |
+| **B. Google Apps Script** (`apps-script/`) | script.google.com, as a private web app | a Google Sheet | every 6 h automatically, also when your computer is off |
 
 ## What it does
 
-- **Fetches** RSS and Atom feeds (WikiCFP, Lawctopus, LawBhoomi, blogs, arXiv), Google News searches,
-  iCal event calendars, and society and university web pages (ALEA, EALE, Game Theory Society, ACM EC,
-  ICAIL/IAAIL, JURIX, ACM CS&Law, FAccT, CodeX, CCG NLU Delhi, EMLE, EMILDAI and more).
+- **Fetches** about 60 sources:
+  - **Calls and events:** WikiCFP, Lawctopus, LawBhoomi, ALEA, EALE, Game Theory Society, ACM EC, ICAIL/IAAIL,
+    JURIX, ACM CS&Law, FAccT, Stanford CodeX, CCG NLU Delhi
+  - **Courses:** edX (law, game theory, AI), NALSAR Pro, NLSIU, Takshashila, and Google News searches for
+    certificate courses in India and abroad
+  - **Fellowships:** Berkman Klein Center (Harvard), GovAI, Institute for Law & AI, Yale ISP, and searches
+  - **Positions:** jobs.ac.uk (law, economics), EconJobMarket, Vidhi Centre for Legal Policy, and searches
+    for RA, postdoc and research-fellow jobs
+  - **Reading:** blogs (ProMarket, Truth on the Market, LPE, SpicyIP, Marginal Revolution), personal blogs
+    of scholars (Lawrence Solum, Eric Posner, Kevin Bryan, Narayanan & Kapoor, Ajay Shah, Pranay Kotasthane),
+    the Turing's Invisible Hand blog, NBER working papers, arXiv
+- **Highlights people you follow.** About 30 scholars are listed in `sources.toml` under `[people]`, for example
+  Gillian Hadfield, Alvin Roth, Anu Bradford, Ariel Ezrachi, Daron Acemoglu, Ajay Shah and Rahul Matthan. Any
+  item that mentions one of them, or comes from their own blog, gets a 👤 badge and ranks higher. The
+  **People** page lists everyone you follow, with links to everything found for each.
+- **Marks top institutions.** Items from or about leading universities and institutes get a 🏛 badge. Abroad
+  this covers places such as Harvard, Stanford, Oxford, LSE, Max Planck and NBER. In India it covers the IITs,
+  IIMs, ISI, NLSIU, NALSAR, NLU Delhi and others. You can edit the list in `radar/classify.py`.
 - **Tags** each item with
   - its **fields** (Law / Economics / AI / Game theory). Items in 2 or more fields get a ✦ crossover badge and rank higher.
-  - its **type**: call for papers, conference, workshop or school, talk or session, programme or fellowship, blog, paper.
+  - its **type**: call for papers, conference, workshop or school, talk or session, course or certificate,
+    fellowship, research position, degree or scholarship or prize, blog or article, paper.
   - **where** it is: India (cities, NLUs, IITs, IIMs, ISI, IGIDR and so on), online, or international.
   - its **deadline** and **event date**, read from the text ("abstracts due 15 Feb 2027", "May 4–6, 2027").
-- **Filters** by field, type, place, upcoming only, crossover only, starred, and free-text search. It sorts by
-  best match, deadline, event date or newest.
+- **Filters** by field, type, place, top institutions, people you follow, upcoming only, crossover only,
+  starred, and free-text search. Shortcuts at the top switch between Events, Calls for papers, Courses,
+  Fellowships, Positions, Degrees & prizes, and Reading. It sorts by best match, deadline, event date or newest.
 - **Lets you** star, hide or annotate items, and add items by hand. It exports CSV and gives a calendar feed
   of your starred deadlines that you can subscribe to in Google Calendar.
 - Drops past events and closed calls. Respects each site's `robots.txt`. Waits between requests to the same site.
@@ -104,8 +130,11 @@ changes how often the site refreshes itself while it runs.
 7. Click **Deploy › New deployment › Web app**. Set *Execute as: Me* and *Who has access: **Only myself***, then
    click **Deploy** and bookmark the web app URL.
 
-To change the sources, edit the `SOURCES` list at the top of `Code.gs`. Apps Script stops any run after
-6 minutes, so keep the list to about 40 sources.
+To change the sources or people, edit the `SOURCES` and `PEOPLE` lists at the top of `Code.gs`. Apps Script stops
+any run after 6 minutes, so each run stops after 4½ minutes and the next run carries on from where it stopped.
+
+**Updating an existing copy:** paste in the new `Code.gs`, `Classify.gs` and `Index.html`. Run `setup()` once more.
+Then use **Deploy › Manage deployments › Edit › New version**, so that the web app address stays the same.
 
 ## Adding or changing sources
 
@@ -129,11 +158,31 @@ type = "google_news"
 query = '"behavioural law and economics" (conference OR "call for papers")'
 ```
 
+To follow a scholar's own writing, add their blog or Substack feed with `authors`. Substack feeds are at
+`https://NAME.substack.com/feed`.
+
+```toml
+[[source]]
+name = "Some Scholar's newsletter"
+type = "rss"
+url = "https://somescholar.substack.com/feed"
+authors = ["Some Scholar"]
+kind = "blog"
+```
+
+To follow someone without a feed, add their name to `[people]`. They will then be picked up wherever news,
+events or other blogs mention them.
+
 Tips:
 
 - **Look for a feed first.** Most WordPress sites have one at `/feed/`. University event calendars often offer an
   iCal link (look for "Subscribe", "iCal" or "Export"). Feeds are more reliable than reading web pages.
-- Broad feeds such as a general law blog should get `min_topics = 2`, so that only crossover items come through.
+- Broad feeds, such as a general law blog or a job board, should get `min_topics = 2`, so that only crossover
+  items come through.
+- For pages that list courses or jobs instead of events, set `link_pattern` to what their links look like,
+  for example `link_pattern = "course|certificate"`.
+- Google Scholar, SSRN and LinkedIn are not scraped, because their terms forbid it. Use the authors' own blogs,
+  Substacks, NBER or arXiv instead.
 - The keyword lists for fields, types and Indian places are at the top of `radar/classify.py`, and of
   `apps-script/Classify.gs` for the Google version. Add terms you care about there, for example "competition
   law", "contract design" or "DPDP".

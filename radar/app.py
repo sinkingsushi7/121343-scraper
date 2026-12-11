@@ -20,19 +20,26 @@ def create_app(cfg: dict | None = None) -> Flask:
     @app.context_processor
     def labels():
         return dict(TOPICS=classify.TOPIC_LABELS, KINDS=classify.KIND_LABELS,
-                    REGIONS=classify.REGION_LABELS, today=date.today().isoformat(),
-                    status=scrape.status)
+                    KIND_GROUPS=classify.KIND_GROUPS, REGIONS=classify.REGION_LABELS,
+                    today=date.today().isoformat(), status=scrape.status)
+
+    def people_list() -> list[str]:
+        return cfg.get("people", {}).get("names", [])
 
     def filters_from_request() -> dict:
         a = request.args
         return dict(
             q=a.get("q", "").strip(),
             topics=[t for t in a.getlist("topic") if t in classify.TOPIC_LABELS],
-            kind=a.get("kind", "") if a.get("kind", "") in classify.KIND_LABELS else "",
+            kinds=[k for k in a.getlist("kind") if k in classify.KIND_LABELS],
             region=a.get("region", "") if a.get("region", "") in classify.REGION_LABELS else "",
-            upcoming=a.get("upcoming", "1") == "1",
+            # The form sends a hidden "0" plus "1" when ticked; links may send neither.
+            upcoming="1" in a.getlist("upcoming") if "upcoming" in a else True,
             intersection=a.get("intersection") == "1",
             starred=a.get("starred") == "1",
+            prestige=a.get("prestige") == "1",
+            people=a.get("people") == "1",
+            person=a.get("person", "").strip(),
             show_hidden=a.get("hidden") == "1",
             sort=a.get("sort", "smart"),
         )
@@ -70,7 +77,7 @@ def create_app(cfg: dict | None = None) -> Flask:
             return render_template("add.html", form=form,
                                    error="A title and a link starting with http(s):// are needed.")
         text = form.get("summary", "").strip()
-        tags = classify.classify(title, text)
+        tags = classify.classify(title, text, url=url, people=people_list())
         topics = [t for t in form.getlist("topic") if t in classify.TOPIC_LABELS] or tags.topics
         kind = form.get("kind") if form.get("kind") in classify.KIND_LABELS else tags.kind
         region = form.get("region") if form.get("region") in classify.REGION_LABELS else tags.region
@@ -80,9 +87,16 @@ def create_app(cfg: dict | None = None) -> Flask:
             deadline=classify.parse_any_date(form.get("deadline")) or tags.deadline,
             event_date=classify.parse_any_date(form.get("event_date")) or tags.event_date,
             published=date.today().isoformat(), score=tags.score + 2, manual=True,
-            notes=form.get("notes", "").strip(),
+            notes=form.get("notes", "").strip(), prestige=tags.prestige, people=tags.people,
         )
         return redirect(url_for("index", sort="new"))
+
+    @app.get("/people")
+    def people():
+        """The people you follow, with how many stored items mention each."""
+        rows = [(name, len(db.query(person=name, upcoming=False, limit=5000)))
+                for name in people_list()]
+        return render_template("people.html", rows=rows)
 
     @app.post("/refresh")
     def refresh():
@@ -103,11 +117,11 @@ def create_app(cfg: dict | None = None) -> Flask:
         items = db.query(**filters_from_request(), limit=5000)
         buf = io.StringIO()
         cols = ["title", "url", "kind", "region", "topics", "deadline", "event_date",
-                "source", "starred", "notes", "summary"]
+                "prestige", "people", "source", "starred", "notes", "summary"]
         w = csv.DictWriter(buf, fieldnames=cols, extrasaction="ignore")
         w.writeheader()
         for it in items:
-            w.writerow({**it, "topics": ", ".join(it["topics"])})
+            w.writerow({**it, "topics": ", ".join(it["topics"]), "people": ", ".join(it["people"])})
         return Response(buf.getvalue(), mimetype="text/csv",
                         headers={"Content-Disposition": "attachment; filename=radar.csv"})
 

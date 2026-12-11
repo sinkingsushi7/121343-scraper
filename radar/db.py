@@ -29,7 +29,9 @@ CREATE TABLE IF NOT EXISTS items (
     hidden      INTEGER DEFAULT 0,
     manual      INTEGER DEFAULT 0,
     notes       TEXT DEFAULT '',
-    title_key   TEXT DEFAULT ''
+    title_key   TEXT DEFAULT '',
+    prestige    INTEGER DEFAULT 0,
+    people      TEXT DEFAULT '[]'
 );
 CREATE INDEX IF NOT EXISTS items_title_key ON items(title_key);
 CREATE TABLE IF NOT EXISTS sources (
@@ -64,12 +66,19 @@ class DB:
         self.conn = sqlite3.connect(self.path, check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
         self.conn.executescript(SCHEMA)
+        # Databases made by an older version lack the newer columns.
+        have = {r["name"] for r in self.conn.execute("PRAGMA table_info(items)")}
+        for col, decl in (("prestige", "INTEGER DEFAULT 0"), ("people", "TEXT DEFAULT '[]'")):
+            if col not in have:
+                self.conn.execute(f"ALTER TABLE items ADD COLUMN {col} {decl}")
+        self.conn.commit()
 
     # ---- writes ---------------------------------------------------------- #
     def upsert(self, *, url: str, title: str, summary: str, source: str, kind: str,
                region: str, topics: list[str], deadline: date | None,
                event_date: date | None, published: str | None, score: float,
-               location: str = "", manual: bool = False, notes: str = "") -> bool:
+               location: str = "", manual: bool = False, notes: str = "",
+               prestige: bool = False, people: list[str] | None = None) -> bool:
         """Insert or refresh an item. Returns True when it is new."""
         ts = now()
         key = title_key(title)
@@ -83,6 +92,7 @@ class DB:
             deadline=deadline.isoformat() if deadline else None,
             event_date=event_date.isoformat() if event_date else None,
             published=published, score=score, last_seen=ts, title_key=key,
+            prestige=int(prestige), people=json.dumps(people or []),
         )
         if row:
             # Keep what the user set (star, hide, notes, manual entries).
@@ -97,10 +107,10 @@ class DB:
         self.conn.execute(
             """INSERT INTO items (id, title, url, summary, source, kind, region, topics,
                location, deadline, event_date, published, score, first_seen, last_seen,
-               manual, notes, title_key)
+               manual, notes, title_key, prestige, people)
                VALUES (:id, :title, :url, :summary, :source, :kind, :region, :topics,
                :location, :deadline, :event_date, :published, :score, :first_seen,
-               :last_seen, :manual, :notes, :title_key)""",
+               :last_seen, :manual, :notes, :title_key, :prestige, :people)""",
             {**values, "id": iid, "first_seen": ts, "manual": int(manual), "notes": notes},
         )
         self.conn.commit()
@@ -136,17 +146,24 @@ class DB:
         row = self.conn.execute("SELECT * FROM items WHERE id = ?", (iid,)).fetchone()
         return _row(row) if row else None
 
-    def query(self, *, q: str = "", topics: list[str] | None = None, kind: str = "",
-              region: str = "", upcoming: bool = False, intersection: bool = False,
-              starred: bool = False, show_hidden: bool = False, sort: str = "smart",
-              limit: int = 500) -> list[dict]:
+    def query(self, *, q: str = "", topics: list[str] | None = None,
+              kinds: list[str] | None = None, region: str = "", upcoming: bool = False,
+              intersection: bool = False, starred: bool = False, prestige: bool = False,
+              people: bool = False, person: str = "", show_hidden: bool = False,
+              sort: str = "smart", limit: int = 500) -> list[dict]:
         where, args = [], []
         if not show_hidden:
             where.append("hidden = 0")
         if starred:
             where.append("starred = 1")
-        if kind:
-            where.append("kind = ?"); args.append(kind)
+        if kinds:
+            where.append(f"kind IN ({','.join('?' * len(kinds))})"); args += kinds
+        if prestige:
+            where.append("prestige = 1")
+        if people:
+            where.append("people != '[]'")
+        if person:
+            where.append("people LIKE ?"); args.append(f'%"{person}"%')
         if region:
             where.append("region = ?"); args.append(region)
         for t in topics or []:
@@ -187,4 +204,5 @@ class DB:
 def _row(r: sqlite3.Row) -> dict:
     d = dict(r)
     d["topics"] = json.loads(d.get("topics") or "[]")
+    d["people"] = json.loads(d.get("people") or "[]")
     return d

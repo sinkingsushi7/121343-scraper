@@ -1,5 +1,11 @@
 {% extends "base.html" %}
 {% block body %}
+<nav class="groups">
+  <a href="{{ url_for('index') }}" class="{% if not f.kinds %}on{% endif %}">Everything</a>
+  {% for label, kinds in KIND_GROUPS.items() %}
+  <a href="{{ url_for('index', kind=kinds) }}" class="{% if f.kinds == kinds %}on{% endif %}">{{ label }}</a>
+  {% endfor %}
+</nav>
 <form class="filters" method="get" action="{{ url_for('index') }}">
   <input type="search" name="q" value="{{ f.q }}" placeholder="Search titles, summaries, notes…">
   <div class="chips">
@@ -7,10 +13,15 @@
     <label class="chip topic-{{ key }}"><input type="checkbox" name="topic" value="{{ key }}" {% if key in f.topics %}checked{% endif %}> {{ label }}</label>
     {% endfor %}
   </div>
+  {% if f.kinds|length > 1 %}
+    {% for k in f.kinds %}<input type="hidden" name="kind" value="{{ k }}">{% endfor %}
+  {% else %}
   <select name="kind">
     <option value="">All types</option>
-    {% for key, label in KINDS.items() %}<option value="{{ key }}" {% if f.kind == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    {% for key, label in KINDS.items() %}<option value="{{ key }}" {% if f.kinds == [key] %}selected{% endif %}>{{ label }}</option>{% endfor %}
   </select>
+  {% endif %}
+  {% if f.person %}<input type="hidden" name="person" value="{{ f.person }}"><span class="chip">Person: {{ f.person }}</span>{% endif %}
   <select name="region">
     <option value="">India &amp; abroad</option>
     {% for key, label in REGIONS.items() %}<option value="{{ key }}" {% if f.region == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
@@ -24,6 +35,8 @@
     <input type="hidden" name="upcoming" value="0">
     <label><input type="checkbox" name="upcoming" value="1" {% if f.upcoming %}checked{% endif %}> Upcoming only</label>
     <label><input type="checkbox" name="intersection" value="1" {% if f.intersection %}checked{% endif %}> 2+ fields</label>
+    <label><input type="checkbox" name="prestige" value="1" {% if f.prestige %}checked{% endif %}> Top institutions</label>
+    <label><input type="checkbox" name="people" value="1" {% if f.people %}checked{% endif %}> People I follow</label>
     <label><input type="checkbox" name="starred" value="1" {% if f.starred %}checked{% endif %}> Starred</label>
     <label><input type="checkbox" name="hidden" value="1" {% if f.show_hidden %}checked{% endif %}> Show hidden</label>
   </div>
@@ -54,6 +67,8 @@
       <span class="region">{{ REGIONS.get(it.region, it.region) }}</span>
       {% for t in it.topics %}<span class="tag topic-{{ t }}">{{ TOPICS[t] }}</span>{% endfor %}
       {% if it.topics|length >= 2 %}<span class="tag cross" title="Touches more than one of your fields">✦ crossover</span>{% endif %}
+      {% if it.prestige %}<span class="tag prestige" title="From or about a leading institution">🏛 top institution</span>{% endif %}
+      {% for p in it.people %}<a class="tag person" href="{{ url_for('index', person=p, upcoming=0) }}">👤 {{ p }}</a>{% endfor %}
     </div>
     <h3><a href="{{ it.url }}" target="_blank" rel="noopener">{{ it.title }}</a></h3>
     <div class="dates">

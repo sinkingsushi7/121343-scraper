@@ -33,6 +33,7 @@ class RawItem:
     published: str | None = None      # ISO date, when the source gives one
     event_date: date | None = None    # when the source states it (iCal)
     location: str = ""
+    author: str = ""
 
 
 class Fetcher:
@@ -131,7 +132,9 @@ def parse_feed(content: bytes | str) -> list[RawItem]:
         if "content" in e and e.content:
             summary = clean_text(e.content[0].get("value")) or summary
         published = _struct_to_iso(e.get("published_parsed") or e.get("updated_parsed"))
-        items.append(RawItem(title=title, url=link, summary=summary, published=published))
+        author = clean_text(e.get("author"), 200)
+        items.append(RawItem(title=title, url=link, summary=summary, published=published,
+                             author=author))
     return items
 
 

@@ -28,20 +28,18 @@ var TOPIC_TERMS = {
 };
 
 var KIND_TERMS = [
-  ['cfp', ['call for papers', 'call for paper', 'call for submissions', 'call for abstracts',
-    'call for proposals', 'call for chapters', 'call for contributions', 'call for participation',
-    'cfp', 'c.f.p', 'submission deadline', 'submit your paper', 'submissions are invited',
-    'papers are invited', 'abstracts are invited', 'abstract submission']],
-  ['conference', ['conference', 'symposium', 'congress', 'annual meeting', 'summit', 'convention']],
-  ['workshop', ['workshop', 'summer school', 'winter school', 'spring school', 'masterclass',
-    'master class', 'bootcamp', 'training programme', 'colloquium', 'seminar series', 'seminar']],
-  ['webinar', ['webinar', 'lecture', 'talk', 'panel discussion', 'panel', 'roundtable',
-    'round table', 'fireside chat', 'book launch', 'session', 'in conversation']],
-  ['programme', ['scholarship', 'scholarships', 'fellowship', 'fellowships', 'llm programme',
-    'll.m', 'master programme', 'masters programme', "master's programme", 'phd position',
-    'phd positions', 'admissions', 'applications open', 'visiting researcher',
-    'research assistant', 'internship', 'grant', 'prize', 'essay competition', 'moot']]
+  ["cfp", ["call for papers", "call for paper", "call for submissions", "call for abstracts", "call for proposals", "call for chapters", "call for contributions", "call for participation", "cfp", "c.f.p", "submission deadline", "submit your paper", "submissions are invited", "papers are invited", "abstracts are invited", "abstract submission"]],
+  ["position", ["research assistant", "research assistants", "research associate", "research associates", "research fellow", "research scientist", "postdoc", "postdocs", "postdoctoral", "post-doctoral", "post-doc", "phd position", "phd positions", "doctoral position", "phd studentship", "phd scholarship", "funded phd", "assistant professor", "associate professor", "faculty position", "tenure-track", "tenure track", "lecturer in", "vacancy", "vacancies", "we are hiring", "job opening", "job openings", "now hiring", "research position", "research positions", "research internship", "policy analyst", "research analyst", "law clerk", "career opportunity"]],
+  ["fellowship", ["fellowship", "fellowships", "fellows program", "fellows programme", "visiting fellow", "visiting fellows", "visiting scholar", "visiting scholars", "fellows wanted", "call for fellows", "residency"]],
+  ["course", ["certificate course", "certificate courses", "certificate programme", "certificate program", "certification", "certification course", "online course", "online courses", "short course", "short courses", "credit course", "credit courses", "executive programme", "executive program", "executive education", "pg diploma", "post graduate diploma", "postgraduate diploma", "diploma", "diploma course", "mooc", "moocs", "e-learning", "course on", "course in", "courses on", "courses in", "new course", "free course", "self-paced", "professional programme", "harvardx", "mitx", "stanfordonline", "coursera", "edx"]],
+  ["programme", ["scholarship", "scholarships", "llm programme", "ll.m", "master programme", "masters programme", "master's programme", "master of laws", "admissions", "applications open", "internship", "internships", "research grant", "research grants", "grant programme", "prize", "essay competition", "moot"]],
+  ["conference", ["conference", "symposium", "congress", "annual meeting", "summit", "convention"]],
+  ["workshop", ["workshop", "summer school", "winter school", "spring school", "masterclass", "master class", "bootcamp", "training programme", "colloquium", "seminar series", "seminar"]],
+  ["webinar", ["webinar", "lecture", "talk", "panel discussion", "panel", "roundtable", "round table", "fireside chat", "book launch", "session", "in conversation"]]
 ];
+
+// Institutions that earn the 'top institution' badge
+var PRESTIGE_TERMS = ["harvard", "harvardx", "stanford", "yale", "princeton", "mit", "mitx", "massachusetts institute of technology", "oxford", "cambridge", "lse", "london school of economics", "university of chicago", "uchicago", "berkeley", "columbia university", "columbia law", "nyu", "new york university", "university of pennsylvania", "upenn", "wharton", "duke", "georgetown", "cornell", "ucl", "university college london", "kings college london", "eth zurich", "epfl", "max planck", "sciences po", "european university institute", "eui", "toulouse school of economics", "tse", "bocconi", "tilburg", "erasmus", "leiden", "hebrew university", "tel aviv university", "national university of singapore", "nus", "university of toronto", "nber", "cepr", "brookings", "simons institute", "alan turing institute", "oxford internet institute", "berkman klein", "institute for advanced study", "santa fe institute", "codex", "iit", "iim", "iisc", "indian institute of science", "isi", "indian statistical institute", "nlsiu", "national law school of india", "nalsar", "nlu delhi", "national law university delhi", "nujs", "jnu", "delhi school of economics", "igidr", "ashoka university", "ncaer", "icrier", "nipfp", "iiit", "tifr", "rbi", "niti aayog"];
 
 var INDIA_TERMS = ['india', 'indian', 'new delhi', 'delhi', 'mumbai', 'bombay', 'bengaluru',
   'bangalore', 'kolkata', 'calcutta', 'chennai', 'madras', 'hyderabad', 'pune', 'ahmedabad',
@@ -66,6 +64,7 @@ TOPIC_ORDER.forEach(function (k) { TOPIC_RE[k] = compileTerms_(TOPIC_TERMS[k]); 
 var KIND_RE = KIND_TERMS.map(function (k) { return [k[0], compileTerms_(k[1])]; });
 var INDIA_RE = compileTerms_(INDIA_TERMS);
 var ONLINE_RE = compileTerms_(ONLINE_TERMS);
+var PRESTIGE_RE = compileTerms_(PRESTIGE_TERMS);
 var AI_ACRONYM = /(^|[^A-Za-z])A\.?I\.?(?![A-Za-z])/;
 
 function topicsIn(text) {
@@ -135,7 +134,14 @@ function extractDates(text) {
   return out;
 }
 
-/** Tag one item. opts: defaultKind, sourceTopics, defaultRegion. */
+function peopleIn(text, people) {
+  return (people || []).filter(function (p) {
+    var re = new RegExp('(^|[^a-z])' + p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![a-z])', 'i');
+    return re.test(text);
+  });
+}
+
+/** Tag one item. opts: defaultKind, sourceTopics, defaultRegion, url, people, sourcePeople. */
 function classifyItem(title, summary, opts) {
   opts = opts || {};
   var text = title + '\n' + (summary || '');
@@ -148,11 +154,17 @@ function classifyItem(title, summary, opts) {
   var d = extractDates(text);
   var score = topics.length + 0.5 * topicsIn(title).length;
   if (topics.length >= 2) score += 1;
-  if (['cfp', 'conference', 'workshop'].indexOf(kind) >= 0) score += 0.5;
+  if (['cfp', 'conference', 'workshop', 'course', 'fellowship', 'position'].indexOf(kind) >= 0) score += 0.5;
+  var urlWords = String(opts.url || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ');
+  var prestige = PRESTIGE_RE.test(text + ' ' + urlWords);
+  if (prestige) score += 1;
+  var found = (opts.sourcePeople || []).slice();
+  peopleIn(text, opts.people).forEach(function (p) { if (found.indexOf(p) < 0) found.push(p); });
+  if (found.length) score += 1;
   return { topics: topics, kind: kind, region: region, deadline: d.deadline,
-    event: d.event, score: Math.round(score * 100) / 100 };
+    event: d.event, score: Math.round(score * 100) / 100, prestige: prestige, people: found };
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { classifyItem: classifyItem, extractDates: extractDates, topicsIn: topicsIn, regionOf: regionOf };
+  module.exports = { classifyItem: classifyItem, peopleIn: peopleIn, extractDates: extractDates, topicsIn: topicsIn, regionOf: regionOf };
 }
