@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}LEAG Radar{% endblock %}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="{{ url_for('index') }}">LEAG Radar</a>
+  <span class="tagline">Law · Economics · AI · Game theory</span>
+  <nav>
+    <a href="{{ url_for('index') }}">Opportunities</a>
+    <a href="{{ url_for('add') }}">Add by hand</a>
+    <a href="{{ url_for('sources') }}">Sources</a>
+    <form method="post" action="{{ url_for('refresh') }}" class="inline">
+      <button type="submit" {% if status.running %}disabled{% endif %}>
+        {% if status.running %}Refreshing…{% else %}Refresh now{% endif %}
+      </button>
+    </form>
+  </nav>
+</header>
+<main>
+{% block body %}{% endblock %}
+</main>
+</body>
+</html>

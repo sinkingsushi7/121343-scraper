@@ -1,0 +1,331 @@
+# LEAG Radar: what to watch.
+#
+# Each [[source]] block is one place to check. Keys:
+#   name          shown on the site
+#   type          rss | google_news | ical | html
+#   url / query   the feed or page (url), or the search words (google_news)
+#   group         free label, shown on the Sources page
+#   topics        fields every item from here belongs to (law, economics, ai, game_theory)
+#   min_topics    how many fields an item must touch to be kept (default below).
+#                 Use 2 for broad feeds so only crossover items get through.
+#   region        india | online | international: used when nothing in the text says otherwise
+#   kind          force a type (cfp, conference, workshop, webinar, programme, blog, paper)
+#   default_kind  type to use when nothing in the text gives one away (default: blog)
+#   follow        html only: open this many of the found links to read dates from them
+#   link_pattern  html only: regex a link's text or address must match (default: event words)
+#   enabled       false to switch a source off
+#
+# Not every site below could be checked from where this file was written. The Sources
+# page of the website shows which ones work; switch off or fix the ones that don't.
+
+[settings]
+database = "data/radar.db"
+min_topics = 1          # fields an item must touch, unless a source says otherwise
+min_score = 1.0         # see radar/classify.py for how the score is worked out
+max_age_days = 180      # skip feed posts older than this
+refresh_hours = 12      # background refresh while `python -m radar serve` runs (0 = off)
+delay_seconds = 1.0     # pause between two requests to the same site
+respect_robots_txt = true
+
+# --------------------------------------------------------------------------
+# Calls for papers
+# --------------------------------------------------------------------------
+[[source]]
+name = "WikiCFP: law"
+type = "rss"
+url = "http://www.wikicfp.com/cfp/rss?cat=law"
+group = "Calls for papers"
+kind = "cfp"
+min_topics = 2
+
+[[source]]
+name = "WikiCFP: economics"
+type = "rss"
+url = "http://www.wikicfp.com/cfp/rss?cat=economics"
+group = "Calls for papers"
+kind = "cfp"
+min_topics = 2
+
+[[source]]
+name = "WikiCFP: game theory"
+type = "rss"
+url = "http://www.wikicfp.com/cfp/rss?cat=game%20theory"
+group = "Calls for papers"
+kind = "cfp"
+topics = ["game_theory"]
+
+[[source]]
+name = "WikiCFP: AI"
+type = "rss"
+url = "http://www.wikicfp.com/cfp/rss?cat=artificial%20intelligence"
+group = "Calls for papers"
+kind = "cfp"
+topics = ["ai"]
+min_topics = 2
+
+[[source]]
+name = "Lawctopus (Indian CFPs, conferences, webinars)"
+type = "rss"
+url = "https://www.lawctopus.com/feed/"
+group = "India"
+topics = ["law"]
+region = "india"
+min_topics = 2
+
+[[source]]
+name = "LawBhoomi"
+type = "rss"
+url = "https://lawbhoomi.com/feed/"
+group = "India"
+topics = ["law"]
+region = "india"
+min_topics = 2
+
+# --------------------------------------------------------------------------
+# Google News searches (country = IN gives Indian results first)
+# --------------------------------------------------------------------------
+[[source]]
+name = "News: law & economics CFPs"
+type = "google_news"
+query = '"call for papers" "law and economics"'
+group = "Searches"
+
+[[source]]
+name = "News: AI & law CFPs (India)"
+type = "google_news"
+query = '"call for papers" (AI OR "artificial intelligence") law India'
+group = "Searches"
+
+[[source]]
+name = "News: law & economics conferences"
+type = "google_news"
+query = '"law and economics" conference 2027'
+group = "Searches"
+country = "US"
+
+[[source]]
+name = "News: game theory conferences"
+type = "google_news"
+query = '"game theory" (conference OR workshop OR "summer school") 2027'
+group = "Searches"
+country = "US"
+
+[[source]]
+name = "News: AI governance events India"
+type = "google_news"
+query = '"AI governance" (conference OR webinar OR symposium) India'
+group = "Searches"
+
+[[source]]
+name = "News: law & technology CFPs India"
+type = "google_news"
+query = '"law and technology" ("call for papers" OR conference) India'
+group = "Searches"
+
+[[source]]
+name = "News: mechanism design / market design"
+type = "google_news"
+query = '("mechanism design" OR "market design") (conference OR workshop OR "call for papers")'
+group = "Searches"
+country = "US"
+
+# --------------------------------------------------------------------------
+# Societies and conference series (their own websites)
+# --------------------------------------------------------------------------
+[[source]]
+name = "American Law and Economics Association"
+type = "html"
+url = "https://www.amlecon.org/"
+group = "Societies"
+topics = ["law", "economics"]
+follow = 5
+
+[[source]]
+name = "European Association of Law and Economics"
+type = "html"
+url = "https://eale.org/"
+group = "Societies"
+topics = ["law", "economics"]
+follow = 5
+
+[[source]]
+name = "Game Theory Society"
+type = "html"
+url = "https://gametheorysociety.org/"
+group = "Societies"
+topics = ["game_theory", "economics"]
+follow = 5
+
+[[source]]
+name = "ACM Conference on Economics and Computation (EC)"
+type = "html"
+url = "https://ec.sigecom.org/"
+group = "Societies"
+topics = ["game_theory", "economics", "ai"]
+default_kind = "conference"
+
+[[source]]
+name = "IAAIL / ICAIL (AI and Law)"
+type = "html"
+url = "https://www.iaail.org/"
+group = "Societies"
+topics = ["law", "ai"]
+default_kind = "conference"
+
+[[source]]
+name = "JURIX (legal knowledge and information systems)"
+type = "html"
+url = "https://jurix.nl/"
+group = "Societies"
+topics = ["law", "ai"]
+default_kind = "conference"
+
+[[source]]
+name = "ACM Symposium on Computer Science and Law"
+type = "html"
+url = "https://computersciencelaw.org/"
+group = "Societies"
+topics = ["law", "ai"]
+default_kind = "conference"
+
+[[source]]
+name = "ACM FAccT"
+type = "html"
+url = "https://facctconference.org/"
+group = "Societies"
+topics = ["ai", "law"]
+default_kind = "conference"
+
+# --------------------------------------------------------------------------
+# Universities and centres
+# --------------------------------------------------------------------------
+[[source]]
+name = "Stanford Law events (calendar)"
+enabled = false   # its robots.txt asks bots not to fetch this; switch on only if that changes
+type = "ical"
+url = "https://law.stanford.edu/events/?ical=1"
+group = "Universities"
+topics = ["law"]
+min_topics = 2
+default_kind = "webinar"
+
+[[source]]
+name = "Stanford Law news"
+enabled = false   # its robots.txt asks bots not to fetch this; switch on only if that changes
+type = "rss"
+url = "https://law.stanford.edu/feed/"
+group = "Universities"
+topics = ["law"]
+min_topics = 2
+
+[[source]]
+name = "Stanford CodeX (legal informatics)"
+type = "html"
+url = "https://law.stanford.edu/codex-the-stanford-center-for-legal-informatics/"
+group = "Universities"
+topics = ["law", "ai"]
+follow = 3
+
+[[source]]
+name = "Centre for Communication Governance, NLU Delhi"
+type = "html"
+url = "https://ccgdelhi.org/"
+group = "India"
+topics = ["law"]
+region = "india"
+
+# --------------------------------------------------------------------------
+# Programmes and scholarships
+# --------------------------------------------------------------------------
+[[source]]
+name = "EMLE (European Master in Law and Economics)"
+type = "html"
+url = "https://www.emle.org/"
+group = "Programmes"
+topics = ["law", "economics"]
+default_kind = "programme"
+
+[[source]]
+name = "EMILDAI (Joint Master in Law and Digital AI)"
+type = "html"
+url = "https://emildai.eu/"
+group = "Programmes"
+topics = ["law", "ai"]
+default_kind = "programme"
+
+[[source]]
+name = "Knight-Hennessy Scholars"
+type = "html"
+url = "https://knight-hennessy.stanford.edu/"
+group = "Programmes"
+kind = "programme"
+enabled = false   # general scholarship, not field specific: switch on if you want it
+
+# --------------------------------------------------------------------------
+# Blogs and writing (only crossover posts are kept)
+# --------------------------------------------------------------------------
+[[source]]
+name = "ProMarket (Stigler Center)"
+type = "rss"
+url = "https://www.promarket.org/feed/"
+group = "Blogs"
+topics = ["economics"]
+min_topics = 2
+kind = "blog"
+
+[[source]]
+name = "Truth on the Market"
+type = "rss"
+url = "https://truthonthemarket.com/feed/"
+group = "Blogs"
+min_topics = 2
+kind = "blog"
+
+[[source]]
+name = "Law and Political Economy Project"
+type = "rss"
+url = "https://lpeproject.org/feed/"
+group = "Blogs"
+topics = ["law"]
+min_topics = 2
+kind = "blog"
+
+[[source]]
+name = "Marginal Revolution"
+type = "rss"
+url = "https://marginalrevolution.com/feed"
+group = "Blogs"
+topics = ["economics"]
+min_topics = 3
+kind = "blog"
+
+[[source]]
+name = "SpicyIP"
+type = "rss"
+url = "https://spicyip.com/feed"
+group = "Blogs"
+topics = ["law"]
+region = "india"
+min_topics = 2
+kind = "blog"
+
+# --------------------------------------------------------------------------
+# New papers
+# --------------------------------------------------------------------------
+[[source]]
+name = "arXiv: game theory x law & regulation"
+type = "rss"
+url = "https://export.arxiv.org/api/query?search_query=cat:cs.GT+AND+(abs:law+OR+abs:legal+OR+abs:regulation+OR+abs:court)&sortBy=submittedDate&sortOrder=descending&max_results=40"
+group = "Papers"
+topics = ["game_theory"]
+min_topics = 2
+kind = "paper"
+
+[[source]]
+name = "arXiv: AI and law"
+type = "rss"
+url = "https://export.arxiv.org/api/query?search_query=(cat:cs.AI+OR+cat:cs.CY)+AND+(abs:%22legal%22+OR+abs:%22law%22)+AND+(abs:economic+OR+abs:incentive+OR+abs:game)&sortBy=submittedDate&sortOrder=descending&max_results=40"
+group = "Papers"
+topics = ["ai"]
+min_topics = 2
+kind = "paper"

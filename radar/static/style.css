@@ -1,0 +1,63 @@
+:root {
+  --bg: #f7f6f2; --card: #fff; --ink: #1d1d1f; --muted: #6b6b70; --line: #e4e2dc;
+  --accent: #2b4c7e; --law: #7a3e9d; --econ: #1f7a4d; --ai: #b5521b; --gt: #2b6cb0;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+a { color: var(--accent); }
+main { max-width: 1000px; margin: 0 auto; padding: 1rem 1.25rem 4rem; }
+.top { display: flex; flex-wrap: wrap; align-items: baseline; gap: .75rem 1.25rem; padding: .9rem 1.25rem;
+  background: var(--ink); color: #fff; }
+.top a { color: #fff; text-decoration: none; }
+.brand { font-weight: 700; font-size: 1.2rem; letter-spacing: .02em; }
+.tagline { color: #b9b9c0; font-size: .9rem; }
+.top nav { margin-left: auto; display: flex; gap: 1rem; align-items: center; }
+.inline { display: inline; }
+button { font: inherit; padding: .3rem .7rem; border: 1px solid var(--line); background: #fff; border-radius: 6px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button.danger { color: #a12; }
+.top button { background: var(--accent); color: #fff; border: 0; }
+input, select, textarea { font: inherit; padding: .35rem .5rem; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+.filters { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; background: var(--card);
+  padding: .9rem; border: 1px solid var(--line); border-radius: 10px; }
+.filters input[type=search] { flex: 1 1 100%; }
+.chips, .toggles { display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: center; }
+.chip { padding: .1rem .55rem; border-radius: 999px; border: 1px solid currentColor; font-size: .88rem; }
+.meta, .muted { color: var(--muted); font-size: .88rem; }
+.items { list-style: none; padding: 0; margin: 0; display: grid; gap: .75rem; }
+.item { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: .8rem 1rem; }
+.item.starred { border-left: 4px solid #d4a017; }
+.item.hidden { opacity: .55; }
+.item h3 { margin: .3rem 0; font-size: 1.05rem; line-height: 1.35; }
+.item h3 a { color: var(--ink); text-decoration: none; }
+.item h3 a:hover { text-decoration: underline; }
+.row1 { display: flex; flex-wrap: wrap; gap: .35rem; font-size: .78rem; }
+.kind, .region, .tag { padding: .05rem .5rem; border-radius: 4px; background: #efeee9; }
+.kind { background: var(--ink); color: #fff; }
+.kind-cfp { background: #b42318; }
+.kind-conference { background: var(--accent); }
+.kind-workshop { background: #6941c6; }
+.kind-programme { background: #027a48; }
+.topic-law { color: var(--law); } .topic-economics { color: var(--econ); }
+.topic-ai { color: var(--ai); } .topic-game_theory { color: var(--gt); }
+.tag.cross { background: #fff4d6; color: #8a5a00; }
+.dates { display: flex; flex-wrap: wrap; gap: .3rem 1rem; font-size: .85rem; }
+.deadline { font-weight: 600; color: #b42318; }
+.deadline.past { color: var(--muted); text-decoration: line-through; }
+.summary { margin: .4rem 0; color: #3a3a3f; font-size: .92rem; }
+.notes { margin: .3rem 0; font-size: .9rem; background: #fffbea; padding: .3rem .5rem; border-radius: 6px; }
+.actions { display: flex; flex-wrap: wrap; gap: .4rem; align-items: flex-start; margin-top: .4rem; }
+.actions form { margin: 0; }
+.actions button { font-size: .82rem; padding: .15rem .55rem; }
+.actions details summary { cursor: pointer; font-size: .82rem; color: var(--muted); padding: .15rem .3rem; }
+.actions textarea { width: 22rem; max-width: 100%; display: block; margin: .3rem 0; }
+.empty { text-align: center; padding: 2rem; color: var(--muted); }
+form.add { display: grid; gap: .8rem; max-width: 720px; }
+form.add label { display: grid; gap: .25rem; }
+form.add .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: .8rem; }
+.error { color: #b42318; }
+table.sources { width: 100%; border-collapse: collapse; background: var(--card); font-size: .88rem; }
+table.sources th, table.sources td { text-align: left; padding: .4rem .5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.sources tr.off { opacity: .5; }
+td.ok { color: #027a48; } td.bad { color: #b42318; max-width: 20rem; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .top nav { margin-left: 0; } }

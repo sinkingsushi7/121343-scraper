@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block body %}
+<form class="filters" method="get" action="{{ url_for('index') }}">
+  <input type="search" name="q" value="{{ f.q }}" placeholder="Search titles, summaries, notes…">
+  <div class="chips">
+    {% for key, label in TOPICS.items() %}
+    <label class="chip topic-{{ key }}"><input type="checkbox" name="topic" value="{{ key }}" {% if key in f.topics %}checked{% endif %}> {{ label }}</label>
+    {% endfor %}
+  </div>
+  <select name="kind">
+    <option value="">All types</option>
+    {% for key, label in KINDS.items() %}<option value="{{ key }}" {% if f.kind == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  <select name="region">
+    <option value="">India &amp; abroad</option>
+    {% for key, label in REGIONS.items() %}<option value="{{ key }}" {% if f.region == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  <select name="sort">
+    {% for key, label in [("smart","Best match"),("deadline","Deadline soonest"),("event","Event date"),("new","Newest found")] %}
+    <option value="{{ key }}" {% if f.sort == key %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <div class="toggles">
+    <input type="hidden" name="upcoming" value="0">
+    <label><input type="checkbox" name="upcoming" value="1" {% if f.upcoming %}checked{% endif %}> Upcoming only</label>
+    <label><input type="checkbox" name="intersection" value="1" {% if f.intersection %}checked{% endif %}> 2+ fields</label>
+    <label><input type="checkbox" name="starred" value="1" {% if f.starred %}checked{% endif %}> Starred</label>
+    <label><input type="checkbox" name="hidden" value="1" {% if f.show_hidden %}checked{% endif %}> Show hidden</label>
+  </div>
+  <button type="submit">Apply</button>
+  <a class="muted" href="{{ url_for('index') }}">Reset</a>
+</form>
+
+<p class="meta">
+  {{ items|length }} shown · {{ counts.total }} stored · {{ counts.starred }} starred
+  {% if status.last_summary %}· last refresh: {{ status.last_summary }}{% endif %}
+  · <a href="{{ url_for('export_csv', **request.args) }}">CSV</a>
+  · <a href="{{ url_for('calendar') }}" title="Subscribe to this in your calendar app">Calendar of starred items</a>
+</p>
+
+{% if not items %}
+<div class="empty">
+  <p>Nothing here yet.</p>
+  {% if counts.total == 0 %}<p>Press <b>Refresh now</b> to fetch every source, or run <code>python -m radar scrape</code>.</p>
+  {% else %}<p>Try fewer filters, or untick “Upcoming only”.</p>{% endif %}
+</div>
+{% endif %}
+
+<ol class="items">
+{% for it in items %}
+  <li class="item {% if it.starred %}starred{% endif %} {% if it.hidden %}hidden{% endif %}">
+    <div class="row1">
+      <span class="kind kind-{{ it.kind }}">{{ KINDS.get(it.kind, it.kind) }}</span>
+      <span class="region">{{ REGIONS.get(it.region, it.region) }}</span>
+      {% for t in it.topics %}<span class="tag topic-{{ t }}">{{ TOPICS[t] }}</span>{% endfor %}
+      {% if it.topics|length >= 2 %}<span class="tag cross" title="Touches more than one of your fields">✦ crossover</span>{% endif %}
+    </div>
+    <h3><a href="{{ it.url }}" target="_blank" rel="noopener">{{ it.title }}</a></h3>
+    <div class="dates">
+      {% if it.deadline %}<span class="deadline {% if it.deadline < today %}past{% endif %}">Deadline {{ it.deadline }}</span>{% endif %}
+      {% if it.event_date %}<span>Event {{ it.event_date }}</span>{% endif %}
+      {% if it.location %}<span>{{ it.location }}</span>{% endif %}
+      <span class="muted">{{ it.source }}{% if it.published %} · {{ it.published }}{% endif %}</span>
+    </div>
+    {% if it.summary %}<p class="summary">{{ it.summary[:320] }}{% if it.summary|length > 320 %}…{% endif %}</p>{% endif %}
+    {% if it.notes %}<p class="notes">📝 {{ it.notes }}</p>{% endif %}
+    <div class="actions">
+      <form method="post" action="{{ url_for('item_action', iid=it.id, action='star') }}">
+        <input type="hidden" name="value" value="{{ 0 if it.starred else 1 }}">
+        <input type="hidden" name="next" value="{{ request.full_path }}">
+        <button>{{ "★ Starred" if it.starred else "☆ Star" }}</button>
+      </form>
+      <form method="post" action="{{ url_for('item_action', iid=it.id, action='hide') }}">
+        <input type="hidden" name="value" value="{{ 0 if it.hidden else 1 }}">
+        <input type="hidden" name="next" value="{{ request.full_path }}">
+        <button>{{ "Unhide" if it.hidden else "Hide" }}</button>
+      </form>
+      <details>
+        <summary>Notes</summary>
+        <form method="post" action="{{ url_for('item_action', iid=it.id, action='notes') }}">
+          <textarea name="notes" rows="2">{{ it.notes }}</textarea>
+          <input type="hidden" name="next" value="{{ request.full_path }}">
+          <button>Save</button>
+        </form>
+      </details>
+      {% if it.manual %}
+      <form method="post" action="{{ url_for('item_action', iid=it.id, action='delete') }}" onsubmit="return confirm('Delete this entry?')">
+        <input type="hidden" name="next" value="{{ request.full_path }}">
+        <button class="danger">Delete</button>
+      </form>
+      {% endif %}
+    </div>
+  </li>
+{% endfor %}
+</ol>
+{% endblock %}

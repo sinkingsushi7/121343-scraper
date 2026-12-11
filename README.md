@@ -1,0 +1,173 @@
+# LEAG Radar
+
+LEAG stands for **L**aw, **E**conomics, **A**I and **G**ame theory. LEAG Radar is a personal website that collects
+conferences, calls for papers, workshops and schools, talks and webinars, programmes and fellowships, and blog
+posts in these fields, from India and abroad. It shows them in one filterable list.
+
+It comes in two versions. Both have the same features:
+
+| | Runs where | Data kept in | Refreshes |
+|---|---|---|---|
+| **A. Local** (`radar/`) | your computer, at http://127.0.0.1:8000 | `data/radar.db` (SQLite) | every 12 h while running, or on a button press |
+| **B. Google Apps Script** (`apps-script/`) | script.google.com, as a private web app | a Google Sheet | every 12 h automatically, also when your computer is off |
+
+## What it does
+
+- **Fetches** RSS and Atom feeds (WikiCFP, Lawctopus, LawBhoomi, blogs, arXiv), Google News searches,
+  iCal event calendars, and society and university web pages (ALEA, EALE, Game Theory Society, ACM EC,
+  ICAIL/IAAIL, JURIX, ACM CS&Law, FAccT, CodeX, CCG NLU Delhi, EMLE, EMILDAI and more).
+- **Tags** each item with
+  - its **fields** (Law / Economics / AI / Game theory). Items in 2 or more fields get a ✦ crossover badge and rank higher.
+  - its **type**: call for papers, conference, workshop or school, talk or session, programme or fellowship, blog, paper.
+  - **where** it is: India (cities, NLUs, IITs, IIMs, ISI, IGIDR and so on), online, or international.
+  - its **deadline** and **event date**, read from the text ("abstracts due 15 Feb 2027", "May 4–6, 2027").
+- **Filters** by field, type, place, upcoming only, crossover only, starred, and free-text search. It sorts by
+  best match, deadline, event date or newest.
+- **Lets you** star, hide or annotate items, and add items by hand. It exports CSV and gives a calendar feed
+  of your starred deadlines that you can subscribe to in Google Calendar.
+- Drops past events and closed calls. Respects each site's `robots.txt`. Waits between requests to the same site.
+
+## About LinkedIn
+
+There is deliberately **no LinkedIn login or scraping**. LinkedIn's User Agreement forbids automated access to
+the site, and LinkedIn regularly restricts or bans accounts it catches doing it, so this could cost you your
+profile. Keeping your LinkedIn password inside a script is also a security risk. Please don't share it with
+anyone, including AI tools.
+
+What you can do instead:
+
+- When you see something on LinkedIn, use **Add by hand**. Paste the post's link and text, and the deadline,
+  dates, fields and type are filled in for you.
+- Most events posted on LinkedIn are also on the organiser's website or on Lawctopus or WikiCFP, which the
+  radar already watches. If an organiser you follow posts a lot, add their website as a source (see below).
+
+## A. Run it on your computer
+
+You need Python 3.11 or newer.
+
+```bash
+git clone https://github.com/sinkingsushi7/121343-scraper.git
+```
+
+```bash
+cd 121343-scraper
+```
+
+```bash
+python3 -m venv .venv
+```
+
+```bash
+source .venv/bin/activate
+```
+
+On Windows, run `.venv\Scripts\activate` instead.
+
+```bash
+pip install -r requirements.txt
+```
+
+```bash
+python -m radar serve
+```
+
+Open http://127.0.0.1:8000 and press **Refresh now**. The first run takes a minute or two. The **Sources** page
+shows how many items each source returned, and which ones failed and why.
+
+Other commands:
+
+```bash
+python -m radar scrape
+```
+
+```bash
+python -m radar scrape -s "Game Theory Society"
+```
+
+```bash
+python -m radar serve --refresh-hours 6
+```
+
+The first fetches every source once without the website. The second fetches a single source by name. The third
+changes how often the site refreshes itself while it runs.
+
+## B. Run it on script.google.com
+
+1. Go to https://script.google.com and click **New project**. Name it "LEAG Radar".
+2. Replace the contents of `Code.gs` with `apps-script/Code.gs` from this repo.
+3. Click **+ › Script**, name it `Classify`, and paste in `apps-script/Classify.gs`.
+4. Click **+ › HTML**, name it `Index`, and paste in `apps-script/Index.html`.
+5. Optional: under **Project Settings**, tick *Show "appsscript.json"* and paste in `apps-script/appsscript.json`.
+6. Pick `setup` in the function menu and click **Run**. Allow the permissions it asks for. It creates a Google
+   Sheet called *LEAG Radar data*, sets a refresh every 12 hours, and runs the first fetch. The execution log
+   shows the Sheet's address.
+7. Click **Deploy › New deployment › Web app**. Set *Execute as: Me* and *Who has access: **Only myself***, then
+   click **Deploy** and bookmark the web app URL.
+
+To change the sources, edit the `SOURCES` list at the top of `Code.gs`. Apps Script stops any run after
+6 minutes, so keep the list to about 40 sources.
+
+## Adding or changing sources
+
+The local version reads `sources.toml`. Each `[[source]]` block is one source:
+
+```toml
+[[source]]
+name = "NLSIU events"
+type = "html"                 # rss | google_news | ical | html
+url = "https://www.nls.ac.in/events/"
+topics = ["law"]              # fields every item from here belongs to
+region = "india"
+min_topics = 2                # keep only items that also touch another field
+follow = 5                    # open the first 5 links found to read their dates
+```
+
+```toml
+[[source]]
+name = "News: behavioural law & economics"
+type = "google_news"
+query = '"behavioural law and economics" (conference OR "call for papers")'
+```
+
+Tips:
+
+- **Look for a feed first.** Most WordPress sites have one at `/feed/`. University event calendars often offer an
+  iCal link (look for "Subscribe", "iCal" or "Export"). Feeds are more reliable than reading web pages.
+- Broad feeds such as a general law blog should get `min_topics = 2`, so that only crossover items come through.
+- The keyword lists for fields, types and Indian places are at the top of `radar/classify.py`, and of
+  `apps-script/Classify.gs` for the Google version. Add terms you care about there, for example "competition
+  law", "contract design" or "DPDP".
+
+**Note:** some sources in the list could not be checked when this was built, because the build machine's network
+blocked them. The first run's **Sources** page shows any that fail. Fix their address or set
+`enabled = false`. Stanford Law's event calendar and news feed are off, because Stanford's `robots.txt` asks
+bots not to fetch them.
+
+## Tests
+
+```bash
+pip install pytest
+```
+
+```bash
+python -m pytest
+```
+
+```bash
+node --test tests/apps_script.test.js
+```
+
+The Node tests also check that the Google version tags items exactly like the Python version.
+
+## Layout
+
+```
+radar/classify.py      fields, type, India/online/international, date extraction, scoring
+radar/sources.py       fetching: RSS/Atom, Google News, iCal, web pages; robots.txt
+radar/db.py            SQLite storage, de-duplication, filters
+radar/scrape.py        runs all sources, keeps what is relevant
+radar/app.py           the website (Flask)
+sources.toml           what to watch
+apps-script/           the Google Apps Script version
+tests/                 tests for both versions
+```

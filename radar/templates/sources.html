@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Sources · LEAG Radar{% endblock %}
+{% block body %}
+<h2>Sources</h2>
+<p class="muted">Edit <code>sources.toml</code> to add, remove or switch off sources, then restart.
+{% if status.running %}<b>A refresh is running now. Reload this page in a minute.</b>{% endif %}</p>
+<table class="sources">
+  <thead><tr><th>Name</th><th>Type</th><th>Group</th><th>Last run</th><th>Found</th><th>Kept</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for s in rows %}
+  <tr class="{% if not s.get('enabled', True) %}off{% endif %}">
+    <td>{% if s.url %}<a href="{{ s.url }}" target="_blank" rel="noopener">{{ s.name }}</a>{% else %}{{ s.name }}{% endif %}</td>
+    <td>{{ s.type }}</td>
+    <td>{{ s.get('group','') }}</td>
+    {% if not s.get('enabled', True) %}
+      <td colspan="4" class="muted">switched off</td>
+    {% elif s.health %}
+      <td>{{ s.health.last_run[:16].replace('T',' ') }}</td>
+      <td>{{ s.health.found }}</td><td>{{ s.health.kept }}</td>
+      <td class="{{ 'ok' if s.health.ok else 'bad' }}">{{ 'OK' if s.health.ok else s.health.message }}</td>
+    {% else %}
+      <td colspan="4" class="muted">not run yet</td>
+    {% endif %}
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

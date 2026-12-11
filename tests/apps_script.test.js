@@ -1,0 +1,68 @@
+// Run with: node --test tests/apps_script.test.js
+// Loads the Apps Script files into a sandbox (no Google services needed for these parts).
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const { execFileSync } = require('child_process');
+
+const dir = path.join(__dirname, '..', 'apps-script');
+const ctx = vm.createContext({ console });
+for (const f of ['Classify.gs', 'Code.gs']) {
+  vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
+}
+
+const SAMPLES = [
+  ['Call for Papers: Workshop on AI, Law and Mechanism Design', 'Submissions on algorithmic regulation and game theory. Deadline 15 January 2027.'],
+  ['Annual Conference on Law and Economics, NLSIU Bengaluru', 'Abstracts due Feb 1, 2027. Conference March 29 – April 2, 2027.'],
+  ['Webinar: Competition law and pricing algorithms', 'A panel on Zoom, 4-6 May 2027'],
+  ['He said the Thai court ruled', 'nothing else'],
+  ['EMLE scholarships', 'Applications open until 2027-03-01 for the master programme in law and economics'],
+];
+
+test('JS tagging matches the Python version', () => {
+  const py = execFileSync('python3', ['-c', `
+import json, sys
+sys.path.insert(0, ${JSON.stringify(path.join(__dirname, '..'))})
+from radar.classify import classify
+out = []
+for t, s in json.load(sys.stdin):
+    r = classify(t, s)
+    out.append(dict(topics=r.topics, kind=r.kind, region=r.region,
+        deadline=r.deadline.isoformat() if r.deadline else '',
+        event=r.event_date.isoformat() if r.event_date else '', score=r.score))
+print(json.dumps(out))`], { input: JSON.stringify(SAMPLES) });
+  const expected = JSON.parse(py);
+  SAMPLES.forEach(([t, s], i) => {
+    const js = JSON.parse(JSON.stringify(ctx.classifyItem(t, s)));
+    assert.deepStrictEqual(js, expected[i], t);
+  });
+});
+
+test('iCal parsing', () => {
+  const ics = 'BEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20270410\r\nSUMMARY:Panel: Antitrust\\, Algorithms\r\nDESCRIPTION:On algorithmic\r\n collusion\r\nURL:https://x.edu/e/\r\nEND:VEVENT';
+  const [it] = ctx.parseIcs_(ics, 'https://x.edu/');
+  assert.strictEqual(it.title, 'Panel: Antitrust, Algorithms');
+  assert.strictEqual(it.event, '2027-04-10');
+  assert.strictEqual(it.summary, 'On algorithmiccollusion');  // RFC 5545 folding drops CRLF + one space
+  assert.strictEqual(it.url, 'https://x.edu/e/');
+});
+
+test('HTML link picking', () => {
+  const html = `<nav><a href="/c">Annual Conference (nav)</a></nav>
+    <div><h2><a href="/events/2027-annual-meeting">2027 Annual Meeting call for papers</a></h2>
+    <p>Deadline: 20 January 2027.</p></div>
+    <a href="https://www.google.com/calendar/event?x=1">Add this conference to Google Calendar</a>
+    <a href="https://www.linkedin.com/company/x">Follow our conference on LinkedIn</a>
+    <a href="/about">About the association and members</a>`;
+  const items = ctx.parseHtmlLinks_(html, 'https://society.org/');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(items.map(i => i.url))), ['https://society.org/events/2027-annual-meeting']);
+  assert.match(items[0].summary, /20 January 2027/);
+});
+
+test('URL joining', () => {
+  assert.strictEqual(ctx.absoluteUrl_('/a', 'https://x.org/b/c'), 'https://x.org/a');
+  assert.strictEqual(ctx.absoluteUrl_('d', 'https://x.org/b/c'), 'https://x.org/b/d');
+  assert.strictEqual(ctx.absoluteUrl_('//y.org/z', 'https://x.org/'), 'https://y.org/z');
+});

@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<style>
+  :root { --bg:#f7f6f2; --card:#fff; --ink:#1d1d1f; --muted:#6b6b70; --line:#e4e2dc; --accent:#2b4c7e;
+          --law:#7a3e9d; --econ:#1f7a4d; --ai:#b5521b; --gt:#2b6cb0; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--ink); }
+  a { color:var(--accent); }
+  header { display:flex; flex-wrap:wrap; align-items:baseline; gap:.75rem 1.25rem; padding:.9rem 1.25rem; background:var(--ink); color:#fff; }
+  header b { font-size:1.2rem; } header .tag { color:#b9b9c0; font-size:.9rem; }
+  header nav { margin-left:auto; display:flex; gap:.6rem; }
+  header button { background:var(--accent); color:#fff; border:0; }
+  main { max-width:1000px; margin:0 auto; padding:1rem 1.25rem 4rem; }
+  button { font:inherit; padding:.3rem .7rem; border:1px solid var(--line); background:#fff; border-radius:6px; cursor:pointer; }
+  input, select, textarea { font:inherit; padding:.35rem .5rem; border:1px solid var(--line); border-radius:6px; background:#fff; }
+  .panel { display:flex; flex-wrap:wrap; gap:.6rem; align-items:center; background:var(--card); padding:.9rem; border:1px solid var(--line); border-radius:10px; }
+  .panel input[type=search] { flex:1 1 100%; }
+  .chip { padding:.1rem .55rem; border-radius:999px; border:1px solid currentColor; font-size:.88rem; }
+  .muted, .meta { color:var(--muted); font-size:.88rem; }
+  ol { list-style:none; padding:0; display:grid; gap:.75rem; }
+  li.item { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:.8rem 1rem; }
+  li.starred { border-left:4px solid #d4a017; } li.hiddenitem { opacity:.55; }
+  li h3 { margin:.3rem 0; font-size:1.05rem; } li h3 a { color:var(--ink); text-decoration:none; }
+  .row1 { display:flex; flex-wrap:wrap; gap:.35rem; font-size:.78rem; }
+  .pill { padding:.05rem .5rem; border-radius:4px; background:#efeee9; }
+  .k { background:var(--ink); color:#fff; } .k-cfp { background:#b42318; } .k-conference { background:var(--accent); }
+  .k-workshop { background:#6941c6; } .k-programme { background:#027a48; }
+  .t-law { color:var(--law); } .t-economics { color:var(--econ); } .t-ai { color:var(--ai); } .t-game_theory { color:var(--gt); }
+  .cross { background:#fff4d6; color:#8a5a00; }
+  .dates { display:flex; flex-wrap:wrap; gap:.3rem 1rem; font-size:.85rem; }
+  .deadline { font-weight:600; color:#b42318; }
+  .summary { margin:.4rem 0; color:#3a3a3f; font-size:.92rem; }
+  .notes { background:#fffbea; padding:.3rem .5rem; border-radius:6px; font-size:.9rem; }
+  .actions { display:flex; gap:.4rem; flex-wrap:wrap; } .actions button { font-size:.82rem; padding:.15rem .55rem; }
+  .add { display:none; } .add.open { display:grid; gap:.7rem; }
+  .add label { display:grid; gap:.2rem; }
+  table { width:100%; border-collapse:collapse; background:#fff; font-size:.86rem; }
+  td, th { text-align:left; padding:.35rem .5rem; border-bottom:1px solid var(--line); }
+  .ok { color:#027a48; } .bad { color:#b42318; }
+</style>
+</head>
+<body>
+<header>
+  <b>LEAG Radar</b><span class="tag">Law · Economics · AI · Game theory</span>
+  <nav>
+    <button onclick="show('list')">Opportunities</button>
+    <button onclick="show('add')">Add by hand</button>
+    <button onclick="show('sources')">Sources</button>
+    <button id="refresh" onclick="refresh()">Refresh now</button>
+  </nav>
+</header>
+<main>
+  <section id="view-list">
+    <div class="panel">
+      <input type="search" id="q" placeholder="Search titles, summaries, notes…" oninput="render()">
+      <span id="topicChips"></span>
+      <select id="kind" onchange="render()"></select>
+      <select id="region" onchange="render()"></select>
+      <select id="sort" onchange="render()">
+        <option value="smart">Best match</option><option value="deadline">Deadline soonest</option>
+        <option value="event">Event date</option><option value="new">Newest found</option>
+      </select>
+      <label><input type="checkbox" id="upcoming" checked onchange="render()"> Upcoming only</label>
+      <label><input type="checkbox" id="intersection" onchange="render()"> 2+ fields</label>
+      <label><input type="checkbox" id="onlyStarred" onchange="render()"> Starred</label>
+      <label><input type="checkbox" id="showHidden" onchange="render()"> Show hidden</label>
+    </div>
+    <p class="meta" id="meta">Loading…</p>
+    <ol id="items"></ol>
+  </section>
+
+  <section id="view-add" style="display:none">
+    <h2>Add an opportunity by hand</h2>
+    <p class="muted">For things you spot on LinkedIn, mailing lists or WhatsApp groups. Paste the post text into
+      the description; dates, type and fields are detected unless you set them.</p>
+    <form class="add open" onsubmit="addManual(event)">
+      <label>Title <input name="title" required></label>
+      <label>Link <input name="url" type="url" required placeholder="https://…"></label>
+      <label>Description <textarea name="summary" rows="5"></textarea></label>
+      <label>Deadline <input name="deadline" type="date"></label>
+      <label>Event date <input name="event_date" type="date"></label>
+      <label>Type <select name="kind" id="addKind"></select></label>
+      <label>Where <select name="region" id="addRegion"></select></label>
+      <div id="addTopics"></div>
+      <label>Found via <input name="source" placeholder="e.g. LinkedIn post by …"></label>
+      <label>Your notes <textarea name="notes" rows="2"></textarea></label>
+      <button type="submit">Add</button>
+      <span id="addMsg" class="muted"></span>
+    </form>
+  </section>
+
+  <section id="view-sources" style="display:none">
+    <h2>Sources</h2>
+    <p class="muted">Edit the SOURCES list at the top of Code.gs to change these. Data lives in <a id="sheetLink" target="_blank">this Google Sheet</a>.</p>
+    <table><thead><tr><th>Name</th><th>Last run</th><th>Found</th><th>Kept</th><th>Status</th></tr></thead><tbody id="srcRows"></tbody></table>
+  </section>
+</main>
+
+<script>
+var TOPICS = { law: 'Law', economics: 'Economics', ai: 'AI', game_theory: 'Game theory' };
+var KINDS = { cfp: 'Call for papers', conference: 'Conference', workshop: 'Workshop / school',
+  webinar: 'Talk / session', programme: 'Programme / fellowship', blog: 'Blog / news', paper: 'Paper' };
+var REGIONS = { india: 'India', online: 'Online', international: 'International' };
+var DATA = { items: [], sources: [] };
+
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+  return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function safeUrl(u) { return /^https?:\/\//i.test(u) ? u : '#'; }
+function opts(el, map, first) {
+  el.innerHTML = '<option value="">' + first + '</option>' + Object.keys(map).map(function (k) {
+    return '<option value="' + k + '">' + map[k] + '</option>'; }).join('');
+}
+function topicTicks(name) {
+  return Object.keys(TOPICS).map(function (k) {
+    return '<label class="chip t-' + k + '"><input type="checkbox" name="' + name + '" value="' + k + '" onchange="render()"> ' + TOPICS[k] + '</label>';
+  }).join(' ');
+}
+
+function show(v) {
+  ['list', 'add', 'sources'].forEach(function (x) {
+    document.getElementById('view-' + x).style.display = x === v ? '' : 'none'; });
+}
+
+function load() {
+  google.script.run.withSuccessHandler(function (json) {
+    DATA = JSON.parse(json);
+    DATA.items.forEach(function (it) { it.topics = it.topics ? String(it.topics).split(',') : []; });
+    document.getElementById('sheetLink').href = DATA.sheetUrl;
+    render(); renderSources();
+  }).withFailureHandler(fail).getData();
+}
+
+function fail(e) { alert(e.message || e); }
+
+function render() {
+  var q = document.getElementById('q').value.toLowerCase();
+  var topics = [].slice.call(document.querySelectorAll('#topicChips input:checked')).map(function (i) { return i.value; });
+  var kind = document.getElementById('kind').value, region = document.getElementById('region').value;
+  var upcoming = document.getElementById('upcoming').checked, inter = document.getElementById('intersection').checked;
+  var starred = document.getElementById('onlyStarred').checked, hidden = document.getElementById('showHidden').checked;
+  var today = new Date().toISOString().slice(0, 10);
+  var list = DATA.items.filter(function (it) {
+    if (!hidden && Number(it.hidden)) return false;
+    if (starred && !Number(it.starred)) return false;
+    if (kind && it.kind !== kind) return false;
+    if (region && it.region !== region) return false;
+    if (topics.some(function (t) { return it.topics.indexOf(t) < 0; })) return false;
+    if (inter && it.topics.length < 2) return false;
+    var when = it.deadline || it.event_date;
+    if (upcoming && when && when < today) return false;
+    if (q && (it.title + ' ' + it.summary + ' ' + it.notes + ' ' + it.source).toLowerCase().indexOf(q) < 0) return false;
+    return true;
+  });
+  var sort = document.getElementById('sort').value;
+  var byDate = function (f) { return function (a, b) { return (a[f] || '9999') < (b[f] || '9999') ? -1 : 1; }; };
+  list.sort(sort === 'deadline' ? byDate('deadline') : sort === 'event' ? byDate('event_date')
+    : sort === 'new' ? function (a, b) { return a.first_seen < b.first_seen ? 1 : -1; }
+    : function (a, b) { return (b.starred - a.starred) || (b.score - a.score); });
+
+  document.getElementById('meta').textContent = list.length + ' shown · ' + DATA.items.length + ' stored' +
+    (DATA.lastSummary ? ' · last refresh ' + DATA.lastSummary : '');
+  document.getElementById('items').innerHTML = list.slice(0, 500).map(function (it) {
+    var s = String(it.summary || '');
+    return '<li class="item' + (Number(it.starred) ? ' starred' : '') + (Number(it.hidden) ? ' hiddenitem' : '') + '">' +
+      '<div class="row1"><span class="pill k k-' + esc(it.kind) + '">' + esc(KINDS[it.kind] || it.kind) + '</span>' +
+      '<span class="pill">' + esc(REGIONS[it.region] || it.region) + '</span>' +
+      it.topics.map(function (t) { return '<span class="pill t-' + esc(t) + '">' + esc(TOPICS[t] || t) + '</span>'; }).join('') +
+      (it.topics.length >= 2 ? '<span class="pill cross">✦ crossover</span>' : '') + '</div>' +
+      '<h3><a href="' + esc(safeUrl(it.url)) + '" target="_blank" rel="noopener">' + esc(it.title) + '</a></h3>' +
+      '<div class="dates">' + (it.deadline ? '<span class="deadline">Deadline ' + esc(it.deadline) + '</span>' : '') +
+      (it.event_date ? '<span>Event ' + esc(it.event_date) + '</span>' : '') +
+      '<span class="muted">' + esc(it.source) + (it.published ? ' · ' + esc(it.published) : '') + '</span></div>' +
+      (s ? '<p class="summary">' + esc(s.slice(0, 320)) + (s.length > 320 ? '…' : '') + '</p>' : '') +
+      (it.notes ? '<p class="notes">📝 ' + esc(it.notes) + '</p>' : '') +
+      '<div class="actions">' +
+      '<button onclick="flag(\'' + it.id + '\',\'starred\',' + !Number(it.starred) + ')">' + (Number(it.starred) ? '★ Starred' : '☆ Star') + '</button>' +
+      '<button onclick="flag(\'' + it.id + '\',\'hidden\',' + !Number(it.hidden) + ')">' + (Number(it.hidden) ? 'Unhide' : 'Hide') + '</button>' +
+      '<button onclick="notes(\'' + it.id + '\')">Notes</button>' +
+      (Number(it.manual) ? '<button onclick="del(\'' + it.id + '\')">Delete</button>' : '') +
+      '</div></li>';
+  }).join('') || '<p class="muted">Nothing here. Press “Refresh now”, or loosen the filters.</p>';
+}
+
+function renderSources() {
+  document.getElementById('srcRows').innerHTML = DATA.sources.map(function (s) {
+    var ok = s.ok === true || s.ok === 'TRUE' || s.ok === 'true';
+    return '<tr><td>' + esc(s.name) + '</td><td>' + esc(String(s.last_run).slice(0, 16).replace('T', ' ')) + '</td><td>' +
+      esc(s.found) + '</td><td>' + esc(s.kept) + '</td><td class="' + (ok ? 'ok">OK' : 'bad">' + esc(s.message)) + '</td></tr>';
+  }).join('');
+}
+
+function find(id) { return DATA.items.filter(function (i) { return i.id === id; })[0]; }
+function flag(id, f, v) {
+  find(id)[f] = v ? 1 : 0; render();
+  google.script.run.withFailureHandler(fail).setFlag(id, f, v);
+}
+function notes(id) {
+  var it = find(id), n = prompt('Notes', it.notes || '');
+  if (n === null) return;
+  it.notes = n; render();
+  google.script.run.withFailureHandler(fail).saveNotes(id, n);
+}
+function del(id) {
+  if (!confirm('Delete this entry?')) return;
+  DATA.items = DATA.items.filter(function (i) { return i.id !== id; }); render();
+  google.script.run.withFailureHandler(fail).deleteItem(id);
+}
+function refresh() {
+  var b = document.getElementById('refresh'); b.disabled = true; b.textContent = 'Refreshing… (up to a few minutes)';
+  google.script.run.withSuccessHandler(function (s) { b.disabled = false; b.textContent = 'Refresh now'; alert(s); load(); })
+    .withFailureHandler(function (e) { b.disabled = false; b.textContent = 'Refresh now'; fail(e); }).refreshNow();
+}
+function addManual(ev) {
+  ev.preventDefault();
+  var f = ev.target, data = {};
+  ['title', 'url', 'summary', 'deadline', 'event_date', 'kind', 'region', 'source', 'notes'].forEach(function (k) { data[k] = f[k].value; });
+  data.topics = [].slice.call(f.querySelectorAll('input[name=addTopic]:checked')).map(function (i) { return i.value; });
+  document.getElementById('addMsg').textContent = 'Saving…';
+  google.script.run.withSuccessHandler(function () {
+    f.reset(); document.getElementById('addMsg').textContent = 'Added.'; load(); show('list');
+  }).withFailureHandler(function (e) { document.getElementById('addMsg').textContent = e.message; }).addManual(data);
+}
+
+document.getElementById('topicChips').innerHTML = topicTicks('topic');
+document.getElementById('addTopics').innerHTML = 'Fields: ' + topicTicks('addTopic') + ' <span class="muted">(empty = detect)</span>';
+opts(document.getElementById('kind'), KINDS, 'All types');
+opts(document.getElementById('region'), REGIONS, 'India &amp; abroad');
+opts(document.getElementById('addKind'), KINDS, 'Detect');
+opts(document.getElementById('addRegion'), REGIONS, 'Detect');
+load();
+</script>
+</body>
+</html>
