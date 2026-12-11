@@ -95,23 +95,26 @@ def _hours_since(iso: str | None) -> float | None:
     return (datetime.now(timezone.utc) - then).total_seconds() / 3600
 
 
-def run(cfg: dict, db: DB, only: str | None = None, force: bool = False) -> str:
+def run(cfg: dict, db: DB, only: str | None = None, force: bool = False,
+        grace_hours: float = 0) -> str:
     """Scrape all sources (or one, by name). Returns a one-line summary.
 
     Without force, sources checked recently are skipped, unchanged pages are
     not parsed again, and arXiv is asked only for papers since the last check.
-    force=True fetches everything in full."""
+    force=True fetches everything in full. grace_hours lets a source be checked
+    that much early, so a schedule that runs every N hours doesn't skip sources
+    that are due every N hours because the timer ran a little early."""
     if not _lock.acquire(blocking=False):
         return "A refresh is already running."
     status["running"] = True
     try:
-        return _run(cfg, db, only, force)
+        return _run(cfg, db, only, force, grace_hours)
     finally:
         status["running"] = False
         _lock.release()
 
 
-def _run(cfg: dict, db: DB, only: str | None, force: bool = False) -> str:
+def _run(cfg: dict, db: DB, only: str | None, force: bool = False, grace_hours: float = 0) -> str:
     s = cfg["settings"]
     fetcher = Fetcher(delay=float(s.get("delay_seconds", 1.0)),
                       respect_robots=bool(s.get("respect_robots_txt", False)), state=db)
@@ -136,7 +139,7 @@ def _run(cfg: dict, db: DB, only: str | None, force: bool = False) -> str:
         state = db.source_state(name) or {}
         age = _hours_since(state.get("last_success"))
         min_hours = float(src.get("min_hours", min_hours_by_type.get(src.get("type", "rss"), 6)))
-        if not force and not only and age is not None and age < min_hours:
+        if not force and not only and age is not None and age < min_hours - grace_hours:
             skipped += 1
             log.info("%s: checked %.1f h ago, next check after %.0f h", name, age, min_hours)
             continue

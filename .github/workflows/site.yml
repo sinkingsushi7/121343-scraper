@@ -1,0 +1,89 @@
+# Fetches the sources every 6 hours and publishes LEAG Radar as a website on GitHub Pages.
+#
+# One-time setup: Settings › Pages › Build and deployment › Source: "GitHub Actions".
+# Scheduled runs only happen on the repository's default branch, so make that branch `main`.
+# To refresh now: Actions › "Refresh and publish the site" › Run workflow.
+name: Refresh and publish the site
+
+on:
+  schedule:
+    - cron: "23 */6 * * *"   # every 6 hours, at 23 minutes past (UTC)
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Fetch everything in full, even sources checked recently"
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths:
+      - "sources.toml"
+      - "people.csv"
+      - "journals.csv"
+      - "blogs.csv"
+      - "radar/**"
+      - "apps-script/**"
+      - ".github/workflows/site.yml"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      # The database is kept between runs in the Actions cache, so items found earlier
+      # and the "unchanged since last time" checks carry over. If the cache is ever
+      # cleared, the next run simply starts afresh.
+      - name: Restore the database from the last run
+        uses: actions/cache/restore@v4
+        with:
+          path: data
+          key: radar-db-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: radar-db-
+
+      - name: Fetch the sources
+        run: python -m radar scrape --grace 1 ${{ inputs.force && '--force' || '' }}
+
+      - name: Save the database for the next run
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: data
+          key: radar-db-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Write the website
+        run: >
+          python -m radar build --out site
+          --actions-url "${{ github.server_url }}/${{ github.repository }}/actions/workflows/site.yml"
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

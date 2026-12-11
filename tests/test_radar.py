@@ -596,3 +596,27 @@ def test_journals_page_and_source_filter(tmp_path):
     listed = c.get("/?source=ProMarket&upcoming=0").get_data(as_text=True)
     assert "Antitrust and AI" in listed and "Patents and AI law" not in listed
     assert "Source: ProMarket" in listed
+
+
+def test_static_site_build(tmp_path):
+    import json
+    from radar.static_site import build
+    db = DB(str(tmp_path / "s.db"))
+    db.upsert(url="https://x.org/a", title="CFP: AI and law", summary="", source="WikiCFP: law", kind="cfp",
+              region="online", topics=["law", "ai"], deadline=date.today() + timedelta(days=9),
+              event_date=None, published=date.today().isoformat(), score=4, people=["Alvin Roth"])
+    db.record_source("WikiCFP: law", True, 3, 1, "")
+    cfg = {"settings": {}, "source": [{"name": "WikiCFP: law", "type": "rss", "url": "https://x.org/feed"},
+                                      {"name": "Off", "type": "rss", "url": "https://y.org", "enabled": False}]}
+    msg = build(cfg, db, tmp_path / "site", actions_url="https://github.com/o/r/actions/workflows/site.yml")
+    assert msg.startswith("Wrote 1 items and 1 sources")
+    out = tmp_path / "site"
+    for f in ("index.html", "data.json", "shim.js", "classify.js", "people.js", "journals.js", ".nojekyll"):
+        assert (out / f).exists(), f
+    page = (out / "index.html").read_text(encoding="utf-8")
+    assert page.index('charset="utf-8"') < page.index("<script")
+    assert 'src="shim.js"' in page and "actions/workflows/site.yml" in page
+    data = json.loads((out / "data.json").read_text(encoding="utf-8"))
+    it = data["items"][0]
+    assert it["topics"] == "law,ai" and it["people"] == "Alvin Roth" and it["starred"] == 0
+    assert [s["name"] for s in data["sources"]] == ["WikiCFP: law"] and data["sources"][0]["ok"] == 1

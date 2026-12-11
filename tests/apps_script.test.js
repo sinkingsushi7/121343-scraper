@@ -186,3 +186,43 @@ test('Journals.gs matches journals.csv and blogs.csv, and every blog is watched'
     assert.ok(names.some(n => n.includes(b.radar_source.toLowerCase())), b.name + ' is not in SOURCES');
   }
 });
+
+test('static site: the browser shim keeps stars, notes and hand-added items in local storage', async () => {
+  const store = {};
+  const data = { items: [{ id: 'a', title: 'CFP: AI and law', url: 'https://x.org/a', topics: 'law,ai',
+    people: 'Alvin Roth', starred: 0, hidden: 0, notes: '', source: 'WikiCFP: law' }], sources: [], lastSummary: 'now' };
+  const page = () => {
+    const c = vm.createContext({
+      console, alert: () => {}, RADAR_STATIC: { actionsUrl: 'https://github.com/o/r/actions' },
+      localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } },
+      fetch: () => Promise.resolve({ ok: true, json: () => Promise.resolve(JSON.parse(JSON.stringify(data))) }),
+      document: { addEventListener() {} }
+    });
+    c.window = c;                                // as in a browser, top-level vars are on window
+    for (const f of ['Classify.gs', 'People.gs', 'Journals.gs']) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), c);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'radar', 'site', 'shim.js'), 'utf8'), c);
+    return c;
+  };
+  const call = (c, name, ...args) => new Promise((ok, bad) => {
+    const r = c.window.google.script.run.withSuccessHandler(ok).withFailureHandler(bad);
+    r[name](...args);
+  });
+  let c = page();
+  await call(c, 'setFlag', 'a', 'starred', true);
+  await call(c, 'saveNotes', 'a', 'apply by Friday');
+  await call(c, 'addManual', { title: 'Workshop on law and game theory, Delhi', url: 'https://y.org/w',
+    summary: 'Abstracts due 15 March 2027. Workshop 4-5 May 2027 at NLU Delhi.', topics: [] });
+  await call(c, 'setFollowing', 'Alvin Roth', false);
+  c = page();                                    // a fresh page load reads local storage again
+  const d = JSON.parse(await call(c, 'getData'));
+  const a = d.items.find(i => i.id === 'a'), w = d.items.find(i => i.source === 'Added by hand');
+  assert.strictEqual(a.starred, 1);
+  assert.strictEqual(a.notes, 'apply by Friday');
+  assert.strictEqual(a.people, '');              // unfollowed people lose their badge
+  assert.strictEqual(w.deadline, '2027-03-15');
+  assert.strictEqual(w.region, 'india');
+  assert.ok(d.journals.length > 30 && d.people.length > 150);
+  await call(c, 'deleteItem', 'a');
+  assert.ok(!JSON.parse(await call(c, 'getData')).items.some(i => i.id === 'a'));
+  await assert.rejects(call(c, 'addManual', { title: 'x', url: 'not a link' }));
+});

@@ -13,12 +13,13 @@ from India and abroad, in these fields:
 
 It shows them in one filterable list.
 
-It comes in two versions. Both have the same features:
+It comes in three versions. The first two have the same features:
 
 | | Runs where | Data kept in | Refreshes |
 |---|---|---|---|
 | **A. Local** (`radar/`) | your computer, at http://127.0.0.1:8000 | `data/radar.db` (SQLite) | every 12 h while running, or on a button press |
 | **B. Google Apps Script** (`apps-script/`) | script.google.com, as a private web app | a Google Sheet | every 6 h automatically, also when your computer is off |
+| **C. Website on GitHub Pages** (`.github/workflows/site.yml`) | a public web address, free | GitHub's Actions cache; your stars and notes in your browser | every 6 h automatically, or on a button press on GitHub |
 
 ## What it does
 
@@ -202,7 +203,7 @@ changes how often the site refreshes itself while it runs.
 4. Click **+ › HTML**, name it `Index`, and paste in `apps-script/Index.html`.
 5. Optional: under **Project Settings**, tick *Show "appsscript.json"* and paste in `apps-script/appsscript.json`.
 6. Pick `setup` in the function menu and click **Run**. Allow the permissions it asks for. It creates a Google
-   Sheet called *LEAG Radar data*, sets a refresh every 12 hours, and runs the first fetch. The execution log
+   Sheet called *LEAG Radar data*, sets a refresh every 6 hours, and runs the first fetch. The execution log
    shows the Sheet's address.
 7. Click **Deploy › New deployment › Web app**. Set *Execute as: Me* and *Who has access: **Only myself***, then
    click **Deploy** and bookmark the web app URL.
@@ -214,6 +215,52 @@ any run after 6 minutes, so each run stops after 4½ minutes and the next run ca
 add `People.gs` and `Journals.gs` if you don't have them. Run `setup()` once more. This time Google also asks permission to manage your
 calendars, which adding to Google Calendar needs.
 Then use **Deploy › Manage deployments › Edit › New version**, so that the web app address stays the same.
+
+## C. Put it on the web with GitHub Pages (free)
+
+GitHub fetches the sources every 6 hours and publishes the result as a website. Nothing runs on your computer,
+and nothing needs a Google sign-in.
+
+How it differs from the other two versions:
+
+- **The site is public.** Anyone with the address can see the list. This is the same public information the
+  radar collects, plus the people directory and journals list, which are already in this repository.
+- **What you do on the site stays in your browser:** stars, notes, hidden and deleted items, who you follow, and
+  people and items you add by hand. Nobody else sees them, but they don't move to your other devices, and clearing
+  the browser's site data removes them.
+- **Calendar:** the Google Calendar links work. "Add straight to my calendar" becomes a calendar file (.ics) with
+  the same reminders. Starring doesn't add to the calendar.
+- **Refresh now** opens GitHub, where you press **Run workflow**.
+
+Setting it up once:
+
+1. Make `main` the default branch: **Settings › General › Default branch**. GitHub only runs scheduled workflows
+   on the default branch.
+2. Turn on Pages: **Settings › Pages › Build and deployment › Source: GitHub Actions**.
+3. Start the first run: **Actions › Refresh and publish the site › Run workflow**. It takes 10 to 20 minutes.
+4. The site is then at `https://<your GitHub username>.github.io/<repository name>/`. For this repository that is
+   https://sinkingsushi7.github.io/121343-scraper/.
+
+After that it refreshes every 6 hours, and again whenever you push a change to `sources.toml`, the CSV files or
+the code on `main`. To change the timing, edit the `cron` line in `.github/workflows/site.yml`.
+
+Things to know:
+
+- **Each run's database is kept in GitHub's Actions cache**, so items found earlier stay. If the cache is ever
+  cleared (GitHub clears caches unused for 7 days), the next run starts afresh.
+- **GitHub pauses scheduled runs** in a public repository with no activity for 60 days. It emails you first.
+  Press **Enable workflow** on the Actions page to start them again.
+- **Some sites refuse requests from GitHub's servers.** The site's **Sources** page shows which ones failed.
+- **To build the site on your computer**, run these two commands, then open `site/index.html` through a local
+  web server (for example `python -m http.server -d site`):
+
+```bash
+python -m radar scrape
+```
+
+```bash
+python -m radar build --out site
+```
 
 ## Adding or changing sources
 
@@ -341,6 +388,8 @@ radar/db.py            SQLite storage, de-duplication, filters
 radar/journals.py      reads journals.csv and blogs.csv
 radar/scrape.py        runs all sources, keeps what is relevant
 radar/app.py           the website (Flask)
+radar/static_site.py   writes the website as static files for GitHub Pages; radar/site/shim.js runs in the browser
+.github/workflows/     site.yml: refreshes and publishes the GitHub Pages site every 6 hours
 sources.toml           what to watch
 people.csv             the people directory
 journals.csv, blogs.csv  journals and blogs; JOURNALS.md and Journals.gs are made from them

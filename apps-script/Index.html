@@ -426,7 +426,8 @@ function calMenu(it) {
   if (it.event_date) links.push('<a target="_blank" rel="noopener" href="' + esc(gcalLink(it, 'event_date')) + '">Google Calendar link: event ' + esc(it.event_date) + '</a>');
   if (!links.length) links.push('<a target="_blank" rel="noopener" href="' + esc(gcalLink(it)) + '">Google Calendar link (pick a date)</a>');
   if (it.deadline || it.event_date) links.push('<a href="#" onclick="addCal(\'' + it.id + '\');return false">' +
-    (it.calendar_ids && it.calendar_ids !== '{}' ? '✓ In my calendar (update)' : 'Add straight to my Google Calendar, with reminders') + '</a>');
+    (window.RADAR_STATIC ? 'Calendar file (.ics), with reminders'
+      : it.calendar_ids && it.calendar_ids !== '{}' ? '✓ In my calendar (update)' : 'Add straight to my Google Calendar, with reminders') + '</a>');
   return '<details class="cal"><summary>📅 Add to calendar</summary><div class="calmenu">' + links.join('') + '</div></details>';
 }
 function addCal(id) {
