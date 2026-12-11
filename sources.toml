@@ -2,8 +2,9 @@
 #
 # Each [[source]] block is one place to check. Keys:
 #   name          shown on the site
-#   type          rss | google_news | ical | html
-#   url / query   the feed or page (url), or the search words (google_news)
+#   type          rss | google_news | ical | html | arxiv
+#   url / query   the feed or page (url), or the search words (google_news, arxiv)
+#   max_results   arxiv only: papers per query (at most 100)
 #   group         free label, shown on the Sources page
 #   topics        fields every item from here belongs to (law, economics, ai, game_theory)
 #   min_topics    how many fields an item must touch to be kept (default below).
@@ -28,7 +29,7 @@ min_score = 1.0         # see radar/classify.py for how the score is worked out
 max_age_days = 180      # skip feed posts older than this
 refresh_hours = 12      # background refresh while `python -m radar serve` runs (0 = off)
 delay_seconds = 1.0     # pause between two requests to the same site
-respect_robots_txt = true
+respect_robots_txt = false  # true: skip pages a site's robots.txt asks bots to avoid
 people_file = "people.csv"
 
 # People: the directory of scholars lives in people.csv (open it in Excel or
@@ -211,7 +212,7 @@ default_kind = "conference"
 # --------------------------------------------------------------------------
 [[source]]
 name = "Stanford Law events (calendar)"
-enabled = false   # its robots.txt asks bots not to fetch this; switch on only if that changes
+enabled = false   # the site refuses automated requests to its calendar (HTTP 403)
 type = "ical"
 url = "https://law.stanford.edu/events/?ical=1"
 group = "Universities"
@@ -221,7 +222,6 @@ default_kind = "webinar"
 
 [[source]]
 name = "Stanford Law news"
-enabled = false   # its robots.txt asks bots not to fetch this; switch on only if that changes
 type = "rss"
 url = "https://law.stanford.edu/feed/"
 group = "Universities"
@@ -601,9 +601,12 @@ kind = "paper"
 prestige = true
 
 [[source]]
+# arXiv is read only through its official API (export.arxiv.org), one call at a
+# time and at least 3 seconds apart. Query syntax: https://info.arxiv.org/help/api/user-manual.html
 name = "arXiv: game theory x law & regulation"
-type = "rss"
-url = "https://export.arxiv.org/api/query?search_query=cat:cs.GT+AND+(abs:law+OR+abs:legal+OR+abs:regulation+OR+abs:court)&sortBy=submittedDate&sortOrder=descending&max_results=40"
+type = "arxiv"
+query = "cat:cs.GT AND (abs:law OR abs:legal OR abs:regulation OR abs:court)"
+max_results = 40
 group = "Papers"
 topics = ["game_theory"]
 min_topics = 2
@@ -611,9 +614,20 @@ kind = "paper"
 
 [[source]]
 name = "arXiv: AI and law"
-type = "rss"
-url = "https://export.arxiv.org/api/query?search_query=(cat:cs.AI+OR+cat:cs.CY)+AND+(abs:%22legal%22+OR+abs:%22law%22)+AND+(abs:economic+OR+abs:incentive+OR+abs:game)&sortBy=submittedDate&sortOrder=descending&max_results=40"
+type = "arxiv"
+query = '(cat:cs.AI OR cat:cs.CY) AND (abs:"legal" OR abs:"law") AND (abs:economic OR abs:incentive OR abs:game)'
+max_results = 40
 group = "Papers"
 topics = ["ai"]
+min_topics = 2
+kind = "paper"
+
+[[source]]
+name = "arXiv: economics and computation"
+type = "arxiv"
+query = "cat:econ.TH AND (abs:algorithm OR abs:\"machine learning\" OR abs:\"artificial intelligence\" OR abs:regulation)"
+max_results = 40
+group = "Papers"
+topics = ["economics"]
 min_topics = 2
 kind = "paper"

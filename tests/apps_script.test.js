@@ -85,3 +85,12 @@ test('people directory and aliases', () => {
   assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.peopleIn('Keynote by Al Roth', m))), ['Alvin Roth']);
   assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.peopleIn('Rothschild', m))), []);
 });
+
+test('arXiv goes through the API URL, capped at 100 results', () => {
+  const u = ctx.arxivUrl_('cat:cs.GT AND abs:law', 500);
+  assert.ok(u.startsWith('https://export.arxiv.org/api/query?search_query=cat%3Acs.GT%20AND%20abs%3Alaw'));
+  assert.match(u, /max_results=100&sortBy=submittedDate/);
+  const arxiv = ctx.SOURCES.filter(s => s.type === 'arxiv');
+  assert.strictEqual(arxiv.length, 3);
+  assert.ok(ctx.SOURCES.every(s => !(s.url || '').includes('arxiv.org/api')));
+});

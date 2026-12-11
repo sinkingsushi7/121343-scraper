@@ -15,7 +15,7 @@ var SETTINGS = {
   minScore: 1.0,
   maxAgeDays: 180,
   refreshHours: 6,      // 1, 2, 4, 6, 8 or 12
-  respectRobotsTxt: true
+  respectRobotsTxt: false   // true: skip pages a site's robots.txt asks bots to avoid
 };
 
 // People: the directory is in People.gs (PEOPLE_DIRECTORY). Who you follow, and
@@ -140,9 +140,13 @@ var SOURCES = [
   {"name": "News: research positions in India", "type": "google_news", "query": "(\"research assistant\" OR \"research associate\" OR \"research fellow\") (law OR economics) (AI OR \"technology policy\" OR \"competition\") India", "defaultKind": "position"},
   // Papers
   {"name": "NBER new working papers (crossover only)", "type": "rss", "url": "https://www.nber.org/rss/new.xml", "topics": ["economics"], "minTopics": 2, "kind": "paper", "prestige": true},
-  // Papers
-  { name: 'arXiv: game theory x law', type: 'rss', kind: 'paper', topics: ['game_theory'], minTopics: 2,
-    url: 'https://export.arxiv.org/api/query?search_query=cat:cs.GT+AND+(abs:law+OR+abs:legal+OR+abs:regulation+OR+abs:court)&sortBy=submittedDate&sortOrder=descending&max_results=40' }
+  // arXiv: only through its official API, one call at a time, at least 3 s apart
+  { name: 'arXiv: game theory x law & regulation', type: 'arxiv', kind: 'paper', topics: ['game_theory'], minTopics: 2,
+    query: 'cat:cs.GT AND (abs:law OR abs:legal OR abs:regulation OR abs:court)', maxResults: 40 },
+  { name: 'arXiv: AI and law', type: 'arxiv', kind: 'paper', topics: ['ai'], minTopics: 2,
+    query: '(cat:cs.AI OR cat:cs.CY) AND (abs:"legal" OR abs:"law") AND (abs:economic OR abs:incentive OR abs:game)', maxResults: 40 },
+  { name: 'arXiv: economics and computation', type: 'arxiv', kind: 'paper', topics: ['economics'], minTopics: 2,
+    query: 'cat:econ.TH AND (abs:algorithm OR abs:"machine learning" OR abs:"artificial intelligence" OR abs:regulation)', maxResults: 40 }
 ];
 
 var COLUMNS = ['id', 'title', 'url', 'summary', 'source', 'kind', 'region', 'topics', 'deadline',
@@ -270,8 +274,25 @@ function saveHealth_(ss, health) {
   if (rows.length) sh.getRange(2, 1, rows.length, SOURCE_COLUMNS.length).setValues(rows);
 }
 
+var ARXIV_API = 'https://export.arxiv.org/api/query';
+var ARXIV_MIN_INTERVAL_MS = 3000;
+var arxivLastCall_ = 0;
+
+function arxivUrl_(query, maxResults) {
+  return ARXIV_API + '?search_query=' + encodeURIComponent(query) + '&start=0&max_results=' +
+    Math.max(1, Math.min(Number(maxResults) || 50, 100)) + '&sortBy=submittedDate&sortOrder=descending';
+}
+
 function fetchSource_(src) {
   var url = src.url;
+  if (src.type === 'arxiv') {
+    // One call at a time (runs hold the script lock) and at least 3 seconds apart.
+    var wait = ARXIV_MIN_INTERVAL_MS - (Date.now() - arxivLastCall_);
+    if (wait > 0) Utilities.sleep(wait);
+    try { return parseFeed_(fetchText_(arxivUrl_(src.query, src.maxResults)), true); }
+    finally { arxivLastCall_ = Date.now(); }
+  }
+  if (url && url.indexOf('arxiv.org/api') >= 0) throw new Error('Use type "arxiv" with a query for arXiv');
   if (src.type === 'google_news') {
     var c = src.country || 'IN';
     url = 'https://news.google.com/rss/search?q=' + encodeURIComponent(src.query) +
@@ -351,7 +372,7 @@ function isoFromDate_(d) {
   return d.toISOString().slice(0, 10);
 }
 
-function parseFeed_(xml) {
+function parseFeed_(xml, isArxiv) {
   var doc = XmlService.parse(xml), root = doc.getRootElement(), out = [];
   var atom = XmlService.getNamespace('http://www.w3.org/2005/Atom');
   if (root.getName() === 'feed') {
@@ -362,10 +383,14 @@ function parseFeed_(xml) {
         if (!link || (rel && rel.getValue() === 'alternate')) link = l.getAttribute('href').getValue();
       });
       var updated = e.getChildText('published', atom) || e.getChildText('updated', atom);
-      var au = e.getChild('author', atom);
+      var authors = e.getChildren('author', atom).map(function (a) { return a.getChildText('name', atom); }).filter(String);
+      var summary = cleanText_(e.getChildText('summary', atom) || e.getChildText('content', atom));
+      if (isArxiv) {
+        var pc = e.getChild('primary_category', XmlService.getNamespace('arxiv', 'http://arxiv.org/schemas/atom'));
+        if (pc && pc.getAttribute('term')) summary = '[' + pc.getAttribute('term').getValue() + '] ' + summary;
+      }
       out.push({ title: cleanText_(e.getChildText('title', atom), 300), url: link,
-        author: au ? cleanText_(au.getChildText('name', atom), 200) : '',
-        summary: cleanText_(e.getChildText('summary', atom) || e.getChildText('content', atom)),
+        author: cleanText_(authors.join(', '), 600), summary: summary,
         published: updated ? isoFromDate_(new Date(updated)) : '' });
     });
   } else {

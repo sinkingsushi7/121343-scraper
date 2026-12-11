@@ -12,7 +12,7 @@ from pathlib import Path
 
 from . import classify
 from .db import DB
-from .sources import Fetcher, fetch_source
+from .sources import FetchError, Fetcher, fetch_source
 
 log = logging.getLogger("radar")
 ROOT = Path(__file__).resolve().parent.parent
@@ -71,17 +71,8 @@ def db_from_config(cfg: dict) -> DB:
 
 def short_error(exc: Exception) -> str:
     """A readable one-liner for the Sources page."""
-    import requests
-    if isinstance(exc, requests.HTTPError) and exc.response is not None:
-        return f"The site answered HTTP {exc.response.status_code}"
-    if isinstance(exc, requests.exceptions.ProxyError):
-        return "Blocked by a proxy or firewall"
-    if isinstance(exc, requests.ConnectionError):
-        return "Could not connect (site down, address wrong, or no internet)"
-    if isinstance(exc, requests.Timeout):
-        return "The site took too long to answer"
-    if isinstance(exc, PermissionError):
-        return "The site's robots.txt asks bots not to fetch this page"
+    if isinstance(exc, FetchError):
+        return str(exc)
     return f"{type(exc).__name__}: {exc}"[:300]
 
 
@@ -100,7 +91,7 @@ def run(cfg: dict, db: DB, only: str | None = None) -> str:
 def _run(cfg: dict, db: DB, only: str | None) -> str:
     s = cfg["settings"]
     fetcher = Fetcher(delay=float(s.get("delay_seconds", 1.0)),
-                      respect_robots=bool(s.get("respect_robots_txt", True)))
+                      respect_robots=bool(s.get("respect_robots_txt", False)))
     min_score = float(s.get("min_score", 1.0))
     people = db.people_matchers()
     max_age = int(s.get("max_age_days", 180))

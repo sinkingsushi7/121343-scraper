@@ -1,28 +1,42 @@
 """Fetchers. Each turns one configured source into a list of RawItem.
 
 Source types (set with `type =` in sources.toml):
-  rss          any RSS or Atom feed (blogs, WikiCFP, arXiv, ...)
+  rss          any RSS or Atom feed (blogs, WikiCFP, ...)
   google_news  a Google News search, given as `query`
   ical         an iCalendar feed (most university event calendars have one)
   html         an ordinary web page; links that look like events are kept
+  arxiv        a search of arXiv through its official API, given as `query`
+
+Web pages and feeds are fetched with mechanize (a programmable browser).
+arXiv is queried only through its API at export.arxiv.org, one request at a
+time and at most one every 3 seconds, as arXiv asks of API users.
 """
 from __future__ import annotations
 
 import html as htmllib
 import re
+import socket
+import threading
 import time
 import urllib.parse
-import urllib.robotparser
 from dataclasses import dataclass
 from datetime import date, datetime
 
 import feedparser
-import requests
+import mechanize
 from bs4 import BeautifulSoup
 
-USER_AGENT = ("Mozilla/5.0 (compatible; LEAG-Radar/1.0; "
-              "personal research aggregator; respects robots.txt)")
+USER_AGENT = "Mozilla/5.0 (compatible; LEAG-Radar/1.0; personal research aggregator)"
 TIMEOUT = 25
+
+ARXIV_API = "https://export.arxiv.org/api/query"
+ARXIV_MIN_INTERVAL = 3.0      # seconds between two arXiv API calls
+ARXIV_MAX_RESULTS = 100       # per query; small, regular queries rather than bulk
+ARXIV_ACKNOWLEDGEMENT = "Thank you to arXiv for use of its open access interoperability."
+
+# One arXiv request at a time across the whole program, threads included.
+_arxiv_lock = threading.Lock()
+_arxiv_last = [0.0]
 
 
 @dataclass
@@ -36,50 +50,71 @@ class RawItem:
     author: str = ""
 
 
-class Fetcher:
-    """HTTP with a session, robots.txt checks and a pause between requests
-    to the same host."""
+class Page:
+    """What a fetch returns: the bytes, and the text decoded with the page's charset."""
 
-    def __init__(self, delay: float = 1.0, respect_robots: bool = True):
-        self.session = requests.Session()
-        self.session.headers["User-Agent"] = USER_AGENT
+    def __init__(self, url: str, content: bytes, charset: str | None):
+        self.url = url
+        self.content = content
+        self.text = content.decode(charset or "utf-8", errors="replace")
+
+
+class FetchError(Exception):
+    """A fetch failed; the message is short and readable."""
+
+
+def _new_browser(respect_robots: bool) -> mechanize.Browser:
+    br = mechanize.Browser()
+    br.set_handle_robots(respect_robots)  # False: robots.txt is not consulted
+    br.set_handle_redirect(True)
+    br.set_handle_equiv(True)
+    br.set_handle_referer(True)
+    br.set_handle_refresh(False)          # never sit waiting on <meta refresh>
+    br.addheaders = [
+        ("User-Agent", USER_AGENT),
+        ("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,"
+                   "application/rss+xml,application/atom+xml,text/calendar,*/*;q=0.8"),
+        ("Accept-Language", "en-IN,en;q=0.9"),
+    ]
+    return br
+
+
+class Fetcher:
+    """Fetches with mechanize, pausing between two requests to the same host.
+
+    respect_robots=False (the default in sources.toml) skips robots.txt."""
+
+    def __init__(self, delay: float = 1.0, respect_robots: bool = False):
         self.delay = delay
         self.respect_robots = respect_robots
-        self._robots: dict[str, urllib.robotparser.RobotFileParser | None] = {}
+        self.browser = _new_browser(respect_robots)
         self._last_hit: dict[str, float] = {}
 
-    def allowed(self, url: str) -> bool:
-        if not self.respect_robots:
-            return True
-        parts = urllib.parse.urlsplit(url)
-        host = f"{parts.scheme}://{parts.netloc}"
-        if host not in self._robots:
-            rp = urllib.robotparser.RobotFileParser()
-            try:
-                r = self.session.get(host + "/robots.txt", timeout=10)
-                if r.status_code >= 400:
-                    rp = None  # no robots.txt: everything allowed
-                else:
-                    rp.parse(r.text.splitlines())
-            except requests.RequestException:
-                rp = None
-            self._robots[host] = rp
-        rp = self._robots[host]
-        return rp is None or rp.can_fetch(USER_AGENT, url)
-
-    def get(self, url: str) -> requests.Response:
-        if not self.allowed(url):
-            raise PermissionError(f"robots.txt disallows {url}")
+    def get(self, url: str) -> Page:
         host = urllib.parse.urlsplit(url).netloc
         wait = self.delay - (time.monotonic() - self._last_hit.get(host, 0))
         if wait > 0:
             time.sleep(wait)
         try:
-            r = self.session.get(url, timeout=TIMEOUT)
+            resp = self.browser.open(url, timeout=TIMEOUT)
+            content = resp.read()
+            charset = resp.info().get_content_charset() if hasattr(resp.info(), "get_content_charset") else None
+            return Page(resp.geturl(), content, charset)
+        except mechanize.RobotExclusionError:
+            raise FetchError("The site's robots.txt asks bots not to fetch this page")
+        except mechanize.HTTPError as e:
+            raise FetchError(f"The site answered HTTP {e.code}")
+        except mechanize.URLError as e:
+            reason = e.reason
+            if isinstance(reason, (socket.timeout, TimeoutError)):
+                raise FetchError("The site took too long to answer")
+            if "403" in str(reason) or "Tunnel" in str(reason):
+                raise FetchError("Blocked by a proxy or firewall")
+            raise FetchError(f"Could not connect ({reason})")
+        except (socket.timeout, TimeoutError):
+            raise FetchError("The site took too long to answer")
         finally:
             self._last_hit[host] = time.monotonic()
-        r.raise_for_status()
-        return r
 
 
 # --------------------------------------------------------------------------- #
@@ -136,6 +171,55 @@ def parse_feed(content: bytes | str) -> list[RawItem]:
         items.append(RawItem(title=title, url=link, summary=summary, published=published,
                              author=author))
     return items
+
+
+def arxiv_url(query: str, max_results: int = 50) -> str:
+    """URL for the arXiv API, newest submissions first. `query` is in arXiv's
+    search syntax, e.g. 'cat:cs.GT AND abs:law'."""
+    params = {
+        "search_query": query,
+        "start": 0,
+        "max_results": max(1, min(int(max_results), ARXIV_MAX_RESULTS)),
+        "sortBy": "submittedDate",
+        "sortOrder": "descending",
+    }
+    return ARXIV_API + "?" + urllib.parse.urlencode(params)
+
+
+def parse_arxiv(content: bytes | str) -> list[RawItem]:
+    """Atom from the arXiv API. Each item links to the paper's abstract page
+    on arXiv, and lists every author so followed people are recognised."""
+    feed = feedparser.parse(content)
+    items = []
+    for e in feed.entries:
+        title = clean_text(e.get("title"), 300)
+        url = e.get("link") or e.get("id") or ""
+        if not title or not url or title.lower() == "error":
+            continue
+        authors = ", ".join(a.get("name", "") for a in e.get("authors", []) if a.get("name"))
+        cat = (e.get("arxiv_primary_category") or {}).get("term", "")
+        summary = clean_text(e.get("summary"))
+        if cat:
+            summary = f"[{cat}] {summary}"
+        items.append(RawItem(
+            title=title, url=url, summary=summary, author=authors,
+            published=_struct_to_iso(e.get("published_parsed") or e.get("updated_parsed")),
+        ))
+    return items
+
+
+def fetch_arxiv(query: str, fetcher: Fetcher, max_results: int = 50) -> list[RawItem]:
+    """One API call, waiting so that calls are at least 3 seconds apart and
+    never overlap."""
+    with _arxiv_lock:
+        wait = ARXIV_MIN_INTERVAL - (time.monotonic() - _arxiv_last[0])
+        if wait > 0:
+            time.sleep(wait)
+        try:
+            page = fetcher.get(arxiv_url(query, max_results))
+        finally:
+            _arxiv_last[0] = time.monotonic()
+    return parse_arxiv(page.content)
 
 
 def google_news_url(query: str, region: str = "IN") -> str:
@@ -286,7 +370,11 @@ def fetch_source(src: dict, fetcher: Fetcher) -> list[RawItem]:
     if kind == "google_news":
         url = google_news_url(src["query"], src.get("country", "IN"))
         return parse_feed(fetcher.get(url).content)
+    if kind == "arxiv":
+        return fetch_arxiv(src["query"], fetcher, int(src.get("max_results", 50)))
     url = src["url"]
+    if "arxiv.org/api" in url:
+        raise ValueError("Use type = \"arxiv\" with a `query` for arXiv, so its API limits are kept")
     if kind == "rss":
         return parse_feed(fetcher.get(url).content)
     if kind == "ical":
@@ -300,7 +388,7 @@ def fetch_source(src: dict, fetcher: Fetcher) -> list[RawItem]:
                 item.summary = (item.summary + " " + desc).strip()
                 if title and _GENERIC_TITLE.match(item.title):
                     item.title = title
-            except (requests.RequestException, PermissionError):
+            except FetchError:
                 pass
         return items
     raise ValueError(f"unknown source type {kind!r}")

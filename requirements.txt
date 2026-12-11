@@ -1,5 +1,5 @@
 flask>=3.0
-requests>=2.31
+mechanize>=0.4.9
 beautifulsoup4>=4.12
 feedparser>=6.0
 tomli>=2.0; python_version < "3.11"

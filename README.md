@@ -57,7 +57,21 @@ It comes in two versions. Both have the same features:
   Fellowships, Positions, Degrees & prizes, and Reading. It sorts by best match, deadline, event date or newest.
 - **Lets you** star, hide or annotate items, and add items by hand. It exports CSV and gives a calendar feed
   of your starred deadlines that you can subscribe to in Google Calendar.
-- Drops past events and closed calls. Respects each site's `robots.txt`. Waits between requests to the same site.
+- Drops past events and closed calls. Waits between requests to the same site.
+
+## How pages are fetched
+
+- **arXiv:** only through arXiv's official API at `export.arxiv.org/api/query`, with sources of `type = "arxiv"`
+  and a `query` in arXiv's search syntax. Calls are made one at a time and at least 3 seconds apart. Each query
+  asks for at most 100 papers, and items link to the paper's own page on arXiv. The site shows arXiv's
+  acknowledgement: "Thank you to arXiv for use of its open access interoperability." Feeding an arXiv API address
+  to any other source type is refused, so these limits can't be bypassed by accident. Read arXiv's API terms at
+  https://info.arxiv.org/help/api/tou.html and adjust `ARXIV_MIN_INTERVAL` in `radar/sources.py` if they ask for more.
+- **Everything else:** fetched with [mechanize](https://mechanize.readthedocs.io/), a programmable browser, with
+  `set_handle_robots(False)`. robots.txt is not consulted. To obey it again, set
+  `respect_robots_txt = true` in `sources.toml`, or `respectRobotsTxt: true` in `Code.gs`. Some sites may also
+  refuse automated requests outright (HTTP 403) or have terms limiting scraping. The Sources page shows any such
+  refusal, and those sources are best switched off.
 
 ## About LinkedIn
 
@@ -217,8 +231,8 @@ Tips:
 
 **Note:** some sources in the list could not be checked when this was built, because the build machine's network
 blocked them. The first run's **Sources** page shows any that fail. Fix their address or set
-`enabled = false`. Stanford Law's event calendar and news feed are off, because Stanford's `robots.txt` asks
-bots not to fetch them.
+`enabled = false`. Stanford Law's event calendar is off, because the site answers automated requests to it with
+HTTP 403.
 
 ## Tests
 
@@ -240,7 +254,7 @@ The Node tests also check that the Google version tags items exactly like the Py
 
 ```
 radar/classify.py      fields, type, India/online/international, date extraction, scoring
-radar/sources.py       fetching: RSS/Atom, Google News, iCal, web pages; robots.txt
+radar/sources.py       fetching: mechanize for feeds and pages, the arXiv API (rate-limited)
 radar/db.py            SQLite storage, de-duplication, filters
 radar/scrape.py        runs all sources, keeps what is relevant
 radar/app.py           the website (Flask)

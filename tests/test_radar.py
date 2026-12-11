@@ -1,3 +1,4 @@
+import urllib.parse
 from datetime import date, timedelta
 
 import pytest
@@ -309,3 +310,89 @@ def test_people_page(tmp_path):
     # Manual items pick up people from the directory
     c.post("/add", data={"title": "Talk by Sandra Wachter on AI law", "url": "https://x.org/t"})
     assert "👤 Sandra Wachter" in c.get("/").get_data(as_text=True)
+
+
+# ------------------------------------------------------ mechanize & arXiv --
+import http.server
+import threading as _threading
+
+
+@pytest.fixture
+def local_site():
+    """A tiny web server whose robots.txt forbids /private."""
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            pages = {"/robots.txt": (200, "text/plain", "User-agent: *\nDisallow: /private\n"),
+                     "/private/page": (200, "text/html; charset=utf-8", "<p>secret café</p>"),
+                     "/feed": (200, "application/rss+xml", RSS)}
+            code, ctype, body = pages.get(self.path, (404, "text/plain", "no"))
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.end_headers()
+            self.wfile.write(body.encode("utf-8"))
+
+        def log_message(self, *a):
+            pass
+    srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+    _threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{srv.server_port}"
+    srv.shutdown()
+
+
+def test_mechanize_fetcher(local_site, monkeypatch):
+    for k in ("http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("no_proxy", "127.0.0.1")
+    f = sources.Fetcher(delay=0)                       # robots.txt not consulted
+    assert f.get(local_site + "/private/page").text == "<p>secret café</p>"
+    assert len(sources.parse_feed(f.get(local_site + "/feed").content)) == 2
+    with pytest.raises(sources.FetchError, match="HTTP 404"):
+        f.get(local_site + "/missing")
+    strict = sources.Fetcher(delay=0, respect_robots=True)
+    with pytest.raises(sources.FetchError, match="robots.txt"):
+        strict.get(local_site + "/private/page")
+
+
+ARXIV_ATOM = """<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:arxiv="http://arxiv.org/schemas/atom">
+<entry><id>http://arxiv.org/abs/2612.00001v1</id><published>2026-12-08T10:00:00Z</published>
+<title>Mechanism Design for  Court
+ Scheduling</title><summary>We study incentives in legal procedure.</summary>
+<author><name>Alvin Roth</name></author><author><name>Jane Doe</name></author>
+<link href="http://arxiv.org/abs/2612.00001v1" rel="alternate" type="text/html"/>
+<arxiv:primary_category term="cs.GT"/></entry></feed>"""
+
+
+def test_arxiv_url_and_parse():
+    url = sources.arxiv_url("cat:cs.GT AND abs:law", max_results=500)
+    assert url.startswith("https://export.arxiv.org/api/query?")
+    q = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
+    assert q["search_query"] == ["cat:cs.GT AND abs:law"] and q["max_results"] == ["100"]
+    assert q["sortBy"] == ["submittedDate"]
+    [it] = sources.parse_arxiv(ARXIV_ATOM)
+    assert it.title == "Mechanism Design for Court Scheduling"
+    assert it.url == "http://arxiv.org/abs/2612.00001v1"
+    assert it.author == "Alvin Roth, Jane Doe" and it.summary.startswith("[cs.GT]")
+    assert it.published == "2026-12-08"
+
+
+def test_arxiv_calls_are_spaced(monkeypatch):
+    calls, sleeps = [], []
+    clock = [1000.0]
+    monkeypatch.setattr(sources.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(sources.time, "sleep", lambda s: (sleeps.append(s), clock.__setitem__(0, clock[0] + s)))
+    sources._arxiv_last[0] = 0.0
+
+    class F:
+        def get(self, url):
+            calls.append(url)
+            return sources.Page(url, ARXIV_ATOM.encode(), "utf-8")
+    sources.fetch_arxiv("a", F())
+    clock[0] += 1.0                       # next call only 1 s later
+    sources.fetch_arxiv("b", F())
+    assert len(calls) == 2 and sleeps == [pytest.approx(2.0)]
+
+
+def test_arxiv_only_through_api_type():
+    with pytest.raises(ValueError, match="arxiv"):
+        sources.fetch_source({"type": "rss", "url": "https://export.arxiv.org/api/query?x"}, None)
