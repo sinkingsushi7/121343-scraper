@@ -22,6 +22,8 @@
   </select>
   {% endif %}
   {% if f.person %}<input type="hidden" name="person" value="{{ f.person }}"><span class="chip">Person: {{ f.person }}</span>{% endif %}
+  {% if f.source %}<input type="hidden" name="source" value="{{ f.source }}"><span class="chip">Source: {{ f.source }}
+    <a href="{{ url_for('index') }}" title="Show all sources">×</a></span>{% endif %}
   <select name="region">
     <option value="">India &amp; abroad</option>
     {% for key, label in REGIONS.items() %}<option value="{{ key }}" {% if f.region == key %}selected{% endif %}>{{ label }}</option>{% endfor %}

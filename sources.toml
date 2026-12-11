@@ -331,6 +331,186 @@ region = "india"
 min_topics = 2
 kind = "blog"
 
+# Blogs that go with the journals in journals.csv (see JOURNALS.md).
+# Broad ones keep only crossover posts (min_topics = 2).
+
+[[source]]
+name = "CLS Blue Sky Blog (Columbia Law School)"
+type = "rss"
+url = "https://clsbluesky.law.columbia.edu/feed/"
+group = "Blogs"
+topics = ["law"]
+min_topics = 2
+kind = "blog"
+
+[[source]]
+name = "Harvard Law School Forum on Corporate Governance"
+type = "rss"
+url = "https://corpgov.law.harvard.edu/feed/"
+group = "Blogs"
+topics = ["law"]
+min_topics = 2
+kind = "blog"
+
+[[source]]
+name = "Oxford Business Law Blog"
+type = "html"
+url = "https://blogs.law.ox.ac.uk/oblb"
+link_pattern = "/oblb/blog-post/"
+group = "Blogs"
+topics = ["law"]
+min_topics = 2
+kind = "blog"
+
+[[source]]
+name = "Kluwer Competition Law Blog"
+type = "rss"
+url = "https://competitionlawblog.kluwercompetitionlaw.com/feed/"
+group = "Blogs"
+topics = ["law", "economics"]
+kind = "blog"
+
+[[source]]
+name = "Network Law Review"
+type = "rss"
+url = "https://www.networklawreview.org/feed/"
+group = "Blogs"
+topics = ["law", "economics"]
+kind = "blog"
+
+[[source]]
+name = "The Regulatory Review (Penn)"
+type = "rss"
+url = "https://www.theregreview.org/feed/"
+group = "Blogs"
+topics = ["law"]
+min_topics = 2
+kind = "blog"
+
+[[source]]
+name = "Lawfare (AI posts, via Google News)"
+type = "google_news"
+query = 'site:lawfaremedia.org ("artificial intelligence" OR AI)'
+country = "US"
+group = "Blogs"
+topics = ["law", "ai"]
+kind = "blog"
+
+[[source]]
+name = "Freedom to Tinker (Princeton CITP)"
+type = "rss"
+url = "https://freedom-to-tinker.com/feed/"
+group = "Blogs"
+topics = ["ai"]
+min_topics = 2
+kind = "blog"
+
+[[source]]
+name = "Verfassungsblog"
+type = "rss"
+url = "https://verfassungsblog.de/feed/"
+group = "Blogs"
+topics = ["law"]
+min_topics = 2
+kind = "blog"
+
+[[source]]
+name = "European Law Blog"
+type = "rss"
+url = "https://www.europeanlawblog.eu/feed/"
+group = "Blogs"
+topics = ["law"]
+min_topics = 2
+kind = "blog"
+
+[[source]]
+name = "Big Data & Society blog"
+type = "rss"
+url = "https://bigdatasoc.blogspot.com/feeds/posts/default"
+group = "Blogs"
+topics = ["ai"]
+min_topics = 2
+kind = "blog"
+
+[[source]]
+name = "JOLT Digest (Harvard Journal of Law & Technology)"
+type = "html"
+url = "https://jolt.law.harvard.edu/digest"
+link_pattern = "/digest/[a-z0-9-]+"
+group = "Blogs"
+topics = ["law"]
+min_topics = 2
+kind = "blog"
+
+[[source]]
+name = "JOTWELL"
+type = "rss"
+url = "https://jotwell.com/feed/"
+group = "Blogs"
+topics = ["law"]
+min_topics = 2
+kind = "blog"
+
+[[source]]
+name = "Microeconomic Insights"
+type = "rss"
+url = "https://microeconomicinsights.org/feed/"
+group = "Blogs"
+topics = ["economics"]
+min_topics = 2
+kind = "blog"
+
+[[source]]
+name = "VoxEU (CEPR)"
+type = "html"
+url = "https://cepr.org/voxeu/columns"
+link_pattern = "/voxeu/columns/[a-z0-9-]+"
+group = "Blogs"
+topics = ["economics"]
+min_topics = 2
+kind = "blog"
+
+[[source]]
+name = "Law and Other Things"
+type = "rss"
+url = "https://lawandotherthings.com/feed/"
+group = "Blogs"
+topics = ["law"]
+region = "india"
+min_topics = 2
+kind = "blog"
+
+[[source]]
+name = "MediaNama"
+type = "rss"
+url = "https://www.medianama.com/feed/"
+group = "Blogs"
+topics = ["law"]
+region = "india"
+min_topics = 2
+kind = "blog"
+
+[[source]]
+name = "Ideas for India"
+type = "html"
+url = "https://www.ideasforindia.in/"
+link_pattern = "/topics/"
+group = "Blogs"
+topics = ["economics"]
+region = "india"
+min_topics = 2
+kind = "blog"
+
+[[source]]
+name = "The Leap Blog"
+type = "rss"
+url = "https://blog.theleapjournal.org/feeds/posts/default"
+group = "Blogs"
+topics = ["economics"]
+region = "india"
+min_topics = 2
+kind = "blog"
+
 # --------------------------------------------------------------------------
 # Writing by people in the field (personal blogs and newsletters)
 # --------------------------------------------------------------------------
@@ -371,9 +551,9 @@ topics = ["game_theory", "ai"]
 kind = "blog"
 
 [[source]]
-name = "AI Snake Oil (Arvind Narayanan & Sayash Kapoor)"
+name = "AI as Normal Technology (Arvind Narayanan & Sayash Kapoor)"
 type = "rss"
-url = "https://www.aisnakeoil.com/feed"
+url = "https://www.normaltech.ai/feed"
 group = "People"
 authors = ["Arvind Narayanan", "Sayash Kapoor"]
 topics = ["ai"]
@@ -407,6 +587,26 @@ type = "google_news"
 query = '("Gillian Hadfield" OR "Alvin Roth" OR "Eric Posner" OR "Anu Bradford" OR "Ariel Ezrachi" OR "Daron Acemoglu") (AI OR law OR market)'
 group = "People"
 country = "US"
+kind = "blog"
+
+[[source]]
+name = "Market Design (Alvin Roth)"
+type = "rss"
+url = "https://marketdesigner.blogspot.com/feeds/posts/default"
+group = "People"
+authors = ["Alvin Roth"]
+topics = ["game_theory", "economics"]
+kind = "blog"
+
+[[source]]
+name = "Indian Constitutional Law and Philosophy (Gautam Bhatia)"
+type = "rss"
+url = "https://indconlawphil.wordpress.com/feed/"
+group = "People"
+authors = ["Gautam Bhatia"]
+topics = ["law"]
+region = "india"
+min_topics = 2
 kind = "blog"
 
 # --------------------------------------------------------------------------

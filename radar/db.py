@@ -203,7 +203,8 @@ class DB:
     def query(self, *, q: str = "", topics: list[str] | None = None,
               kinds: list[str] | None = None, region: str = "", upcoming: bool = False,
               intersection: bool = False, starred: bool = False, prestige: bool = False,
-              people: bool = False, person: str = "", show_hidden: bool = False,
+              people: bool = False, person: str = "", source: str = "",
+              show_hidden: bool = False,
               sort: str = "smart", limit: int = 500) -> list[dict]:
         where, args = [], []
         if not show_hidden:
@@ -218,6 +219,8 @@ class DB:
             where.append("people != '[]'")
         if person:
             where.append("people LIKE ?"); args.append(f'%"{person}"%')
+        if source:
+            where.append("source LIKE ?"); args.append(f"%{source}%")
         if region:
             where.append("region = ?"); args.append(region)
         for t in topics or []:
