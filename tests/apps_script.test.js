@@ -9,7 +9,7 @@ const { execFileSync } = require('child_process');
 
 const dir = path.join(__dirname, '..', 'apps-script');
 const ctx = vm.createContext({ console });
-for (const f of ['Classify.gs', 'People.gs', 'Code.gs']) {
+for (const f of ['Classify.gs', 'People.gs', 'Journals.gs', 'Code.gs']) {
   vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
 }
 
@@ -147,7 +147,7 @@ function gasSandbox(responses) {
     } },
     XmlService: null
   });
-  for (const f of ['Classify.gs', 'People.gs', 'Code.gs']) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), c);
+  for (const f of ['Classify.gs', 'People.gs', 'Journals.gs', 'Code.gs']) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), c);
   c.parseFeed_ = () => [{ title: 'paper', url: 'u' }];   // XML parsing is Google's; not under test here
   return { c, props, sleeps, fetched, advance: ms => { now += ms; } };
 }
@@ -172,4 +172,17 @@ test('Apps Script: unchanged pages are recognised', () => {
   assert.throws(() => g.c.fetchText_('https://x.org/feed', state), e => e.notModified === true);   // 304
   assert.strictEqual(g.fetched[1].headers['If-None-Match'], '"v1"');
   assert.throws(() => g.c.fetchText_('https://x.org/feed', state), e => e.notModified === true);   // same bytes
+});
+
+test('Journals.gs matches journals.csv and blogs.csv, and every blog is watched', () => {
+  const fromCsv = JSON.parse(execFileSync('python3', ['-c',
+    'import json; from radar import journals; print(json.dumps([journals.load_journals(), journals.load_blogs()]))'],
+    { cwd: path.join(__dirname, '..') }).toString());
+  const plain = x => JSON.parse(JSON.stringify(x));
+  assert.deepStrictEqual(plain(ctx.JOURNALS), fromCsv[0], 'run python tools/make_journals.py');
+  assert.deepStrictEqual(plain(ctx.BLOGS), fromCsv[1], 'run python tools/make_journals.py');
+  const names = ctx.SOURCES.map(s => s.name.toLowerCase());
+  for (const b of ctx.BLOGS) {
+    assert.ok(names.some(n => n.includes(b.radar_source.toLowerCase())), b.name + ' is not in SOURCES');
+  }
 });

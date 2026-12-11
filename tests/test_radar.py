@@ -548,3 +548,51 @@ def test_sources_page_shows_next_check_and_force(tmp_path, monkeypatch):
     app.test_client().post("/refresh", data={"force": "1"})
     app.test_client().post("/refresh")
     assert forced == [True, False]
+
+
+# ---- journals and blogs ------------------------------------------------------ #
+def test_journals_and_blogs_csv_are_valid():
+    from radar import journals
+    js, bs = journals.load_journals(), journals.load_blogs()
+    assert len(js) >= 30 and len(bs) >= 20
+    blog_names = {b["name"] for b in bs}
+    for row in js + bs:
+        assert row["url"].startswith("https://"), row["name"]
+        assert row["fields"] and set(row["fields"]) <= set(classify.TOPIC_LABELS), row["name"]
+        assert row["description"] and row["scope"], row["name"]
+    for j in js:
+        assert j["indexed_in"] and j["area"], j["name"]
+        assert set(j["related_blogs"]) <= blog_names, j["name"]
+    assert len({j["name"] for j in js}) == len(js) and len(blog_names) == len(bs)
+
+
+def test_every_listed_blog_is_watched():
+    from radar import journals
+    names = [s["name"].lower() for s in scrape.load_config()["source"] if s.get("enabled", True)]
+    for b in journals.load_blogs():
+        assert b["radar_source"], b["name"]
+        assert any(b["radar_source"].lower() in n for n in names), b["name"]
+
+
+def test_journals_page_and_source_filter(tmp_path):
+    from radar.app import create_app
+    app = create_app({"settings": {"database": str(tmp_path / "j.db")}, "source": []})
+    c = app.test_client()
+    page = c.get("/journals").get_data(as_text=True)
+    assert "Games and Economic Behavior" in page and "Turing&#39;s Invisible Hand" in page
+    ssci = c.get("/journals?index=SSCI").get_data(as_text=True)
+    rle, hjolt = "<b>Review of Law &amp; Economics</b>", "<b>Harvard Journal of Law &amp; Technology</b>"
+    assert "<b>Journal of Law and Economics</b>" in ssci and rle not in ssci
+    wos = c.get("/journals?index=Web+of+Science").get_data(as_text=True)
+    assert rle in wos and hjolt not in wos
+    gt = c.get("/journals?field=game_theory&area=India+and+Asia").get_data(as_text=True)
+    assert "<b>Indian Economic Review</b>" in gt and "<b>Indian Law Review</b>" not in gt
+    assert "Market Design" in c.get("/journals?q=matching").get_data(as_text=True)
+    db = app.config["RADAR_DB"]
+    for src, title in (("ProMarket (Stigler Center)", "Antitrust and AI"), ("SpicyIP", "Patents and AI law")):
+        db.upsert(url=f"https://x.org/{src[:4]}", title=title, summary="", source=src, kind="blog",
+                  region="international", topics=["law", "ai"], deadline=None, event_date=None,
+                  published=date.today().isoformat(), score=3)
+    listed = c.get("/?source=ProMarket&upcoming=0").get_data(as_text=True)
+    assert "Antitrust and AI" in listed and "Patents and AI law" not in listed
+    assert "Source: ProMarket" in listed

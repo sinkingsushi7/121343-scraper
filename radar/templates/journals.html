@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Journals · LEAG Radar{% endblock %}
+{% block body %}
+<h2>Journals and blogs in law, economics, AI and game theory</h2>
+<p class="muted">{{ total }} indexed journals and {{ total_blogs }} blogs. The lists live in <code>journals.csv</code> and
+<code>blogs.csv</code>, and in <code>JOURNALS.md</code> to read on GitHub. The radar watches every blog listed here:
+<b>Posts</b> shows what it has found from one.
+Indexing labels were compiled up to 2025 and not checked live, and indexing changes. Check a journal in the
+<a href="https://mjl.clarivate.com" target="_blank" rel="noopener">Clarivate Master Journal List</a> and the
+<a href="https://www.scopus.com/sources" target="_blank" rel="noopener">Scopus source list</a> before you submit.</p>
+
+<form class="filters" method="get" action="{{ url_for('journals') }}">
+  <input type="search" name="q" value="{{ a.get('q','') }}" placeholder="Search names, publishers, scope…">
+  <select name="field"><option value="">All fields</option>
+    {% for k, label in TOPICS.items() %}<option value="{{ k }}" {% if a.get('field') == k %}selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  <select name="area"><option value="">All areas</option>
+    {% for x in areas %}<option {% if a.get('area') == x %}selected{% endif %}>{{ x }}</option>{% endfor %}
+  </select>
+  <select name="index"><option value="">Any indexing</option>
+    {% for x in indexes %}<option {% if a.get('index') == x %}selected{% endif %}>{{ x }}</option>{% endfor %}
+  </select>
+  <button type="submit">Apply</button>
+  <a class="muted" href="{{ url_for('journals') }}">Reset</a>
+</form>
+
+<h3>Journals</h3>
+<p class="meta">{{ rows|length }} shown</p>
+<table class="sources journals-table">
+  <thead><tr><th>Journal</th><th>Indexed in</th><th>Fields</th><th>Description and scope</th><th>Related blogs</th></tr></thead>
+  <tbody>
+  {% for j in rows %}
+  <tr>
+    <td><a href="{{ j.url }}" target="_blank" rel="noopener"><b>{{ j.name }}</b></a><br>
+      <span class="muted">{{ j.publisher }}</span><br><span class="muted">{{ j.area }}</span></td>
+    <td>{% for x in j.indexed_in %}<span class="tag">{{ x }}</span> {% endfor %}</td>
+    <td>{% for t in j.fields %}<span class="tag topic-{{ t }}">{{ TOPICS.get(t, t) }}</span> {% endfor %}</td>
+    <td>{{ j.description }}<br><span class="muted"><b>Scope:</b> {{ j.scope }}</span></td>
+    <td class="links">{% for name in j.related_blogs %}{% set b = blog_by_name.get(name) %}
+      {% if b %}<a href="{{ b.url }}" target="_blank" rel="noopener">{{ name }}</a>{% else %}{{ name }}{% endif %}<br>{% endfor %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<h3 id="blogs">Blogs</h3>
+<p class="meta">{{ blogs|length }} shown</p>
+<table class="sources journals-table">
+  <thead><tr><th>Blog</th><th>Fields</th><th>Description and scope</th><th>Related journals</th><th>In the radar</th></tr></thead>
+  <tbody>
+  {% for b in blogs %}
+  <tr>
+    <td><a href="{{ b.url }}" target="_blank" rel="noopener"><b>{{ b.name }}</b></a><br><span class="muted">{{ b.run_by }}</span></td>
+    <td>{% for t in b.fields %}<span class="tag topic-{{ t }}">{{ TOPICS.get(t, t) }}</span> {% endfor %}</td>
+    <td>{{ b.description }}<br><span class="muted"><b>Scope:</b> {{ b.scope }}</span></td>
+    <td>{{ b.journals|join(', ') or '—' }}</td>
+    <td>{% if b.radar_source %}<a href="{{ url_for('index', source=b.radar_source, upcoming=0, sort='new') }}">Posts</a>{% else %}—{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

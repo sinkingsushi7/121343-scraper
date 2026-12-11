@@ -1,8 +1,9 @@
-"""Regenerate JOURNALS.md from journals.csv and blogs.csv.
+"""Regenerate JOURNALS.md and apps-script/Journals.gs from journals.csv and blogs.csv.
 
-    python tools/make_journals_md.py
+    python tools/make_journals.py
 """
 import csv
+import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -22,7 +23,7 @@ journals, blogs = read("journals.csv"), read("blogs.csv")
 blog_url = {b["name"]: b["url"] for b in blogs}
 
 out = ["# Journals and blogs in law, economics, AI and game theory", "",
-       "Generated from `journals.csv` and `blogs.csv` by `tools/make_journals_md.py`. "
+       "Generated from `journals.csv` and `blogs.csv` by `tools/make_journals.py`. "
        "Edit the CSV files and rerun it.", "",
        "## What the indexing labels mean", "",
        "- **SSCI**: Clarivate Web of Science, Social Sciences Citation Index.",
@@ -53,6 +54,7 @@ for j in journals:
             f"- **Related blogs:** {rel}", ""]
 
 out += [f"## Blogs ({len(blogs)})", "",
+        "The radar watches all of these blogs (see `sources.toml`), and shows them on its Journals page. "
         "Journals that a blog is listed with are shown under each blog.", ""]
 for b in blogs:
     used = [j["name"] for j in journals if b["name"] in j["related_blogs"].split(";")]
@@ -66,4 +68,21 @@ for b in blogs:
     out.append("")
 
 (ROOT / "JOURNALS.md").write_text("\n".join(out), encoding="utf-8")
-print(f"Wrote {len(journals)} journals and {len(blogs)} blogs to JOURNALS.md")
+
+
+def split(v):
+    return [x.strip() for x in v.split(";") if x.strip()]
+
+
+def js_rows(rows, lists):
+    return ",\n  ".join(json.dumps({k: split(v) if k in lists else v for k, v in r.items()}, ensure_ascii=False)
+                        for r in rows)
+
+
+gs = ("/**\n * Journals and blogs in law, economics, AI and game theory.\n"
+      " * Generated from journals.csv and blogs.csv by tools/make_journals.py: edit the CSV files and rerun that,\n"
+      " * or edit here directly.\n */\n"
+      "var JOURNALS = [\n  " + js_rows(journals, {"indexed_in", "fields", "related_blogs"}) + "\n];\n\n"
+      "var BLOGS = [\n  " + js_rows(blogs, {"fields"}) + "\n];\n")
+(ROOT / "apps-script" / "Journals.gs").write_text(gs, encoding="utf-8")
+print(f"Wrote {len(journals)} journals and {len(blogs)} blogs to JOURNALS.md and apps-script/Journals.gs")

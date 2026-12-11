@@ -55,6 +55,7 @@
   <nav>
     <button onclick="show('list')">Opportunities</button>
     <button onclick="show('people')">People</button>
+    <button onclick="show('journals')">Journals</button>
     <button onclick="show('add')">Add by hand</button>
     <button onclick="show('sources')">Sources</button>
     <button id="refresh" onclick="refresh()">Refresh now</button>
@@ -77,6 +78,7 @@
       <label><input type="checkbox" id="prestige" onchange="render()"> Top institutions</label>
       <label><input type="checkbox" id="followed" onchange="render()"> People I follow</label>
       <select id="person" onchange="render()"><option value="">Any person</option></select>
+      <span id="sourceChip" class="chip" style="display:none"></span>
       <label><input type="checkbox" id="onlyStarred" onchange="render()"> Starred</label>
       <label><input type="checkbox" id="showHidden" onchange="render()"> Show hidden</label>
     </div>
@@ -133,6 +135,28 @@
     </form>
   </section>
 
+  <section id="view-journals" style="display:none">
+    <h2>Journals and blogs in law, economics, AI and game theory</h2>
+    <p class="muted">The lists are in Journals.gs. The radar watches every blog listed here: <b>Posts</b> shows what it
+      has found from one. Indexing labels were compiled up to 2025 and not checked live, and indexing changes. Check a
+      journal in the <a href="https://mjl.clarivate.com" target="_blank">Clarivate Master Journal List</a> and the
+      <a href="https://www.scopus.com/sources" target="_blank">Scopus source list</a> before you submit.</p>
+    <div class="panel">
+      <input type="search" id="jq" placeholder="Search names, publishers, scope…" oninput="renderJournals()">
+      <select id="jfield" onchange="renderJournals()"></select>
+      <select id="jarea" onchange="renderJournals()"></select>
+      <select id="jindex" onchange="renderJournals()"></select>
+    </div>
+    <h3>Journals</h3>
+    <p class="meta" id="jmeta"></p>
+    <table><thead><tr><th>Journal</th><th>Indexed in</th><th>Fields</th><th>Description and scope</th><th>Related blogs</th></tr></thead>
+      <tbody id="journalRows"></tbody></table>
+    <h3>Blogs</h3>
+    <p class="meta" id="bmeta"></p>
+    <table><thead><tr><th>Blog</th><th>Fields</th><th>Description and scope</th><th>Related journals</th><th>In the radar</th></tr></thead>
+      <tbody id="blogRows"></tbody></table>
+  </section>
+
   <section id="view-sources" style="display:none">
     <h2>Sources</h2>
     <p class="muted">To avoid fetching the same things again, each source is checked at most every few hours
@@ -158,6 +182,9 @@ var GROUPS = { 'Everything': [], 'Events': ['conference', 'workshop', 'webinar']
   'Courses': ['course'], 'Fellowships': ['fellowship'], 'Positions': ['position'],
   'Degrees & prizes': ['programme'], 'Reading': ['blog', 'paper'] };
 var GROUP = [];
+var SOURCE = '';   // show only items whose source name contains this (set from the Journals page)
+var INDEXES = { 'SSCI': 'SSCI', 'SCIE': 'SCIE', 'ESCI': 'ESCI', 'Scopus': 'Scopus', 'Web of Science': 'Web of Science',
+  'Law review': 'HeinOnline' };
 var REGIONS = { india: 'India', online: 'Online', international: 'International' };
 var DATA = { items: [], sources: [] };
 
@@ -175,7 +202,7 @@ function topicTicks(name) {
 }
 
 function show(v) {
-  ['list', 'add', 'sources', 'people'].forEach(function (x) {
+  ['list', 'add', 'sources', 'people', 'journals'].forEach(function (x) {
     document.getElementById('view-' + x).style.display = x === v ? '' : 'none'; });
 }
 
@@ -196,6 +223,10 @@ function load() {
       opts(el, uniq(i ? 'country' : 'institution'), i ? 'All countries' : 'All institutions'); el.value = v;
     });
     renderPeople();
+    var jarea = document.getElementById('jarea'), areas = {}, av = jarea.value;
+    (DATA.journals || []).forEach(function (j) { areas[j.area] = j.area; });
+    opts(jarea, areas, 'All areas'); jarea.value = av;
+    renderJournals();
     document.getElementById('sheetLink').href = DATA.sheetUrl;
     render(); renderSources();
   }).withFailureHandler(fail).getData();
@@ -224,6 +255,7 @@ function render() {
     if (prestige && !Number(it.prestige)) return false;
     if (followed && !it.people.length) return false;
     if (person && it.people.indexOf(person) < 0) return false;
+    if (SOURCE && String(it.source).toLowerCase().indexOf(SOURCE.toLowerCase()) < 0) return false;
     if (region && it.region !== region) return false;
     if (topics.some(function (t) { return it.topics.indexOf(t) < 0; })) return false;
     if (inter && it.topics.length < 2) return false;
@@ -301,6 +333,53 @@ function renderPeople() {
       '<td><button onclick="follow(this.dataset.p,' + !p.following + ')" data-p="' + n + '">' + (p.following ? 'Following' : 'Follow') + '</button>' +
       (p.origin === 'manual' ? ' <button onclick="removePerson(this.dataset.p)" data-p="' + n + '">Remove</button>' : '') + '</td></tr>';
   }).join('');
+}
+function indexMatches(list, key) {
+  var text = (list || []).join(' ');
+  if (key === 'Web of Science') return /Web of Science|SSCI|SCIE|ESCI/.test(text);
+  return text.indexOf(INDEXES[key] || key) >= 0;
+}
+function renderJournals() {
+  var q = document.getElementById('jq').value.toLowerCase(), f = document.getElementById('jfield').value;
+  var area = document.getElementById('jarea').value, idx = document.getElementById('jindex').value;
+  var all = DATA.journals || [], blogs = DATA.blogs || [], byName = {};
+  blogs.forEach(function (b) { byName[b.name] = b; });
+  var hit = function (parts) { return !q || parts.join(' ').toLowerCase().indexOf(q) >= 0; };
+  var fields = function (l) { return (l || []).map(function (t) { return '<span class="pill t-' + esc(t) + '">' + esc(TOPICS[t] || t) + '</span>'; }).join(' '); };
+  var link = function (u, text) { return '<a target="_blank" rel="noopener" href="' + esc(safeUrl(u)) + '">' + text + '</a>'; };
+  var rows = all.filter(function (j) {
+    return hit([j.name, j.publisher, j.description, j.scope].concat(j.related_blogs || [])) &&
+      (!f || (j.fields || []).indexOf(f) >= 0) && (!area || j.area === area) && (!idx || indexMatches(j.indexed_in, idx));
+  });
+  document.getElementById('jmeta').textContent = rows.length + ' of ' + all.length + ' journals';
+  document.getElementById('journalRows').innerHTML = rows.map(function (j) {
+    return '<tr><td>' + link(j.url, '<b>' + esc(j.name) + '</b>') + '<br><span class="muted">' + esc(j.publisher) +
+      '</span><br><span class="muted">' + esc(j.area) + '</span></td>' +
+      '<td>' + (j.indexed_in || []).map(function (x) { return '<span class="pill">' + esc(x) + '</span>'; }).join(' ') + '</td>' +
+      '<td>' + fields(j.fields) + '</td>' +
+      '<td>' + esc(j.description) + '<br><span class="muted"><b>Scope:</b> ' + esc(j.scope) + '</span></td>' +
+      '<td>' + (j.related_blogs || []).map(function (n) { return byName[n] ? link(byName[n].url, esc(n)) : esc(n); }).join('<br>') + '</td></tr>';
+  }).join('');
+  var shown = blogs.filter(function (b) {
+    return hit([b.name, b.run_by, b.description, b.scope]) && (!f || (b.fields || []).indexOf(f) >= 0);
+  });
+  document.getElementById('bmeta').textContent = shown.length + ' of ' + blogs.length + ' blogs';
+  document.getElementById('blogRows').innerHTML = shown.map(function (b) {
+    var js = all.filter(function (j) { return (j.related_blogs || []).indexOf(b.name) >= 0; }).map(function (j) { return j.name; });
+    return '<tr><td>' + link(b.url, '<b>' + esc(b.name) + '</b>') + '<br><span class="muted">' + esc(b.run_by) + '</span></td>' +
+      '<td>' + fields(b.fields) + '</td>' +
+      '<td>' + esc(b.description) + '<br><span class="muted"><b>Scope:</b> ' + esc(b.scope) + '</span></td>' +
+      '<td>' + esc(js.join(', ') || '—') + '</td>' +
+      '<td>' + (b.radar_source ? '<a href="#" onclick="showSource(this.dataset.s);return false" data-s="' + esc(b.radar_source) + '">Posts</a>' : '—') + '</td></tr>';
+  }).join('');
+}
+function showSource(name) {
+  SOURCE = name || '';
+  var chip = document.getElementById('sourceChip');
+  chip.style.display = SOURCE ? '' : 'none';
+  chip.innerHTML = SOURCE ? 'Source: ' + esc(SOURCE) + ' <a href="#" onclick="showSource(\'\');return false" title="Show all sources">×</a>' : '';
+  if (SOURCE) { document.getElementById('upcoming').checked = false; document.getElementById('sort').value = 'new'; }
+  show('list'); render();
 }
 function showPerson(name) {
   document.getElementById('person').value = name; document.getElementById('upcoming').checked = false;
@@ -399,6 +478,8 @@ document.getElementById('addTopics').innerHTML = 'Fields: ' + topicTicks('addTop
 opts(document.getElementById('kind'), KINDS, 'All types');
 renderGroups();
 opts(document.getElementById('pfield'), TOPICS, 'All fields');
+opts(document.getElementById('jfield'), TOPICS, 'All fields');
+opts(document.getElementById('jindex'), INDEXES, 'Any indexing');
 document.getElementById('personFields').innerHTML = 'Fields: ' + topicTicks('personField');
 opts(document.getElementById('region'), REGIONS, 'India &amp; abroad');
 opts(document.getElementById('addKind'), KINDS, 'Detect');

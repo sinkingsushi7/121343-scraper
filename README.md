@@ -22,7 +22,7 @@ It comes in two versions. Both have the same features:
 
 ## What it does
 
-- **Fetches** about 60 sources:
+- **Fetches** about 80 sources:
   - **Calls and events:** WikiCFP, Lawctopus, LawBhoomi, ALEA, EALE, Game Theory Society, ACM EC, ICAIL/IAAIL,
     JURIX, ACM CS&Law, FAccT, Stanford CodeX, CCG NLU Delhi
   - **Courses:** edX (law, game theory, AI), NALSAR Pro, NLSIU, Takshashila, and Google News searches for
@@ -31,8 +31,12 @@ It comes in two versions. Both have the same features:
   - **Positions:** jobs.ac.uk (law, economics), EconJobMarket, Vidhi Centre for Legal Policy, and searches
     for RA, postdoc and research-fellow jobs
   - **Reading:** blogs (ProMarket, Truth on the Market, LPE, SpicyIP, Marginal Revolution), personal blogs
-    of scholars (Lawrence Solum, Eric Posner, Kevin Bryan, Narayanan & Kapoor, Ajay Shah, Pranay Kotasthane),
-    the Turing's Invisible Hand blog, NBER working papers, arXiv
+    of scholars (Lawrence Solum, Eric Posner, Kevin Bryan, Narayanan & Kapoor, Ajay Shah, Pranay Kotasthane,
+    Alvin Roth, Gautam Bhatia), the Turing's Invisible Hand blog, NBER working papers, arXiv
+  - **Blogs that go with the journals list:** CLS Blue Sky, Harvard Law School Forum on Corporate Governance,
+    Oxford Business Law Blog, Kluwer Competition Law Blog, Network Law Review, The Regulatory Review, Lawfare
+    (AI posts), Freedom to Tinker, Verfassungsblog, European Law Blog, Big Data & Society blog, JOLT Digest,
+    JOTWELL, Microeconomic Insights, VoxEU, Law and Other Things, MediaNama, Ideas for India, The Leap Blog
 - **A directory of 164 people** in these fields, in `people.csv`. It covers the Delhi School of Economics,
   ISI Delhi, Stanford, LSE, Oxford, ETH Zurich, Harvard, Yale, MIT, Chicago, Berkeley, Columbia, Toronto,
   Max Planck, TSE and more, plus Indian tech-law and policy figures. Each person has an institution,
@@ -43,6 +47,7 @@ It comes in two versions. Both have the same features:
   - Any item that mentions someone you follow, or comes from their own blog, gets a 👤 badge and ranks higher.
     Other spellings, such as "Al Roth", are matched too. Very common names, such as Ram Singh, are only shown
     in the directory and not matched in news.
+- **A Journals page** with 38 indexed journals and 29 related blogs (see below).
 - **Marks top institutions.** Items from or about leading universities and institutes get a 🏛 badge. Abroad
   this covers places such as Harvard, Stanford, Oxford, LSE, Max Planck and NBER. In India it covers the IITs,
   IIMs, ISI, NLSIU, NALSAR, NLU Delhi and others. You can edit the list in `radar/classify.py`.
@@ -193,7 +198,7 @@ changes how often the site refreshes itself while it runs.
 1. Go to https://script.google.com and click **New project**. Name it "LEAG Radar".
 2. Replace the contents of `Code.gs` with `apps-script/Code.gs` from this repo.
 3. Click **+ › Script**, name it `Classify`, and paste in `apps-script/Classify.gs`. Do the same for
-   `People`, pasting in `apps-script/People.gs`.
+   `People`, pasting in `apps-script/People.gs`, and for `Journals`, pasting in `apps-script/Journals.gs`.
 4. Click **+ › HTML**, name it `Index`, and paste in `apps-script/Index.html`.
 5. Optional: under **Project Settings**, tick *Show "appsscript.json"* and paste in `apps-script/appsscript.json`.
 6. Pick `setup` in the function menu and click **Run**. Allow the permissions it asks for. It creates a Google
@@ -206,7 +211,7 @@ To change the sources or people, edit the `SOURCES` and `PEOPLE` lists at the to
 any run after 6 minutes, so each run stops after 4½ minutes and the next run carries on from where it stopped.
 
 **Updating an existing copy:** paste in the new `Code.gs`, `Classify.gs`, `Index.html` and `appsscript.json`, and
-add `People.gs` if you don't have it. Run `setup()` once more. This time Google also asks permission to manage your
+add `People.gs` and `Journals.gs` if you don't have them. Run `setup()` once more. This time Google also asks permission to manage your
 calendars, which adding to Google Calendar needs.
 Then use **Deploy › Manage deployments › Edit › New version**, so that the web app address stays the same.
 
@@ -289,12 +294,27 @@ HTTP 403.
 
 ## Journals and blogs
 
-`JOURNALS.md` lists 38 indexed journals and 29 related blogs in these fields, with links, descriptions, scope and
-indexing (SSCI, SCIE, ESCI, Scopus). The data is in `journals.csv` and `blogs.csv`; after editing them, run:
+The **Journals** page lists 38 indexed journals and 29 related blogs in these fields, with links, descriptions,
+scope and indexing (SSCI, SCIE, ESCI, Scopus). You can search them and filter by field, area and index.
+
+- Each journal shows the blogs on the same topics. Each blog shows the journals it goes with.
+- The radar watches every blog on the list. **Posts** next to a blog shows what has been found from it.
+- The same lists are in `JOURNALS.md`, to read on GitHub.
+- The indexing labels were compiled up to 2025 and were not checked live. Indexing changes, so check a journal in
+  the [Clarivate Master Journal List](https://mjl.clarivate.com) and the
+  [Scopus source list](https://www.scopus.com/sources) before you submit.
+
+The data is in `journals.csv` and `blogs.csv`, which open in Excel or Google Sheets. In `blogs.csv`,
+`radar_source` is text found in the name of the source that watches the blog. After editing either file, run this.
+It rewrites `JOURNALS.md` and `apps-script/Journals.gs`; paste the new `Journals.gs` into the Google version.
 
 ```bash
-python tools/make_journals_md.py
+python tools/make_journals.py
 ```
+
+**The new blog sources weren't checked** from where they were added, because the build machine's network blocked
+them. Some addresses are guesses at the usual feed location. After the first refresh, the Sources page shows any
+that fail.
 
 ## Tests
 
@@ -318,12 +338,13 @@ The Node tests also check that the Google version tags items exactly like the Py
 radar/classify.py      fields, type, India/online/international, date extraction, scoring
 radar/sources.py       fetching: mechanize for feeds and pages, the arXiv API (rate-limited, retried), change detection
 radar/db.py            SQLite storage, de-duplication, filters
+radar/journals.py      reads journals.csv and blogs.csv
 radar/scrape.py        runs all sources, keeps what is relevant
 radar/app.py           the website (Flask)
 sources.toml           what to watch
 people.csv             the people directory
-journals.csv, blogs.csv  journals and blogs; JOURNALS.md is made from them
-tools/                 make_people_gs.py: copies people.csv into the Google version; make_journals_md.py: writes JOURNALS.md
+journals.csv, blogs.csv  journals and blogs; JOURNALS.md and Journals.gs are made from them
+tools/                 make_people_gs.py: copies people.csv into the Google version; make_journals.py: writes JOURNALS.md and Journals.gs
 apps-script/           the Google Apps Script version
 tests/                 tests for both versions
 ```

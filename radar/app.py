@@ -8,7 +8,7 @@ from urllib.parse import quote, urlencode
 
 from flask import Flask, Response, abort, redirect, render_template, request, url_for
 
-from . import classify, scrape
+from . import classify, journals as journal_lists, scrape
 
 
 def create_app(cfg: dict | None = None) -> Flask:
@@ -41,6 +41,7 @@ def create_app(cfg: dict | None = None) -> Flask:
             prestige=a.get("prestige") == "1",
             people=a.get("people") == "1",
             person=a.get("person", "").strip(),
+            source=a.get("source", "").strip(),
             show_hidden=a.get("hidden") == "1",
             sort=a.get("sort", "smart"),
         )
@@ -123,6 +124,39 @@ def create_app(cfg: dict | None = None) -> Flask:
         countries = sorted({p["country"] for p in everyone if p["country"]})
         return render_template("people.html", rows=rows, total=len(everyone),
                                institutions=institutions, countries=countries, a=a)
+
+    settings = cfg.get("settings", {})
+
+    def _path(key: str, default: str):
+        path = scrape.Path(settings.get(key, default))
+        return path if path.is_absolute() else scrape.ROOT / path
+
+    @app.get("/journals")
+    def journals():
+        """Indexed journals and the blogs that go with them."""
+        a = request.args
+        q = a.get("q", "").strip().lower()
+        field, area, index = a.get("field", ""), a.get("area", ""), a.get("index", "")
+        all_journals = journal_lists.load_journals(_path("journals_file", "journals.csv"))
+        all_blogs = journal_lists.load_blogs(_path("blogs_file", "blogs.csv"))
+        blog_by_name = {b["name"]: b for b in all_blogs}
+
+        def hit(*texts):
+            return not q or q in " ".join(texts).lower()
+
+        rows = [j for j in all_journals
+                if hit(j["name"], j["publisher"], j["description"], j["scope"], *j["related_blogs"])
+                and (not field or field in j["fields"]) and (not area or j["area"] == area)
+                and (not index or journal_lists.index_matches(j["indexed_in"], index))]
+        blogs = [b for b in all_blogs
+                 if hit(b["name"], b["run_by"], b["description"], b["scope"])
+                 and (not field or field in b["fields"])]
+        for b in blogs:
+            b["journals"] = [j["name"] for j in all_journals if b["name"] in j["related_blogs"]]
+        areas = list(dict.fromkeys(j["area"] for j in all_journals))
+        return render_template("journals.html", rows=rows, blogs=blogs, blog_by_name=blog_by_name,
+                               areas=areas, indexes=list(journal_lists.INDEXES),
+                               total=len(all_journals), total_blogs=len(all_blogs), a=a)
 
     @app.post("/people/follow")
     def people_follow():

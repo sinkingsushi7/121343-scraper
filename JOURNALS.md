@@ -1,6 +1,6 @@
 # Journals and blogs in law, economics, AI and game theory
 
-Generated from `journals.csv` and `blogs.csv` by `tools/make_journals_md.py`. Edit the CSV files and rerun it.
+Generated from `journals.csv` and `blogs.csv` by `tools/make_journals.py`. Edit the CSV files and rerun it.
 
 ## What the indexing labels mean
 
@@ -369,7 +369,7 @@ Indexing labels were compiled from memory of published listings up to 2025 and w
 
 ## Blogs (29)
 
-Journals that a blog is listed with are shown under each blog.
+The radar watches all of these blogs (see `sources.toml`), and shows them on its Journals page. Journals that a blog is listed with are shown under each blog.
 
 ### [ProMarket](https://www.promarket.org)
 
