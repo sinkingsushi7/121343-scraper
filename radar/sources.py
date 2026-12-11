@@ -13,30 +13,117 @@ time and at most one every 3 seconds, as arXiv asks of API users.
 """
 from __future__ import annotations
 
+import email.utils
+import hashlib
 import html as htmllib
+import logging
 import re
 import socket
 import threading
 import time
 import urllib.parse
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import feedparser
 import mechanize
 from bs4 import BeautifulSoup
 
+log = logging.getLogger("radar")
+
 USER_AGENT = "Mozilla/5.0 (compatible; LEAG-Radar/1.0; personal research aggregator)"
 TIMEOUT = 25
 
 ARXIV_API = "https://export.arxiv.org/api/query"
-ARXIV_MIN_INTERVAL = 3.0      # seconds between two arXiv API calls
 ARXIV_MAX_RESULTS = 100       # per query; small, regular queries rather than bulk
 ARXIV_ACKNOWLEDGEMENT = "Thank you to arXiv for use of its open access interoperability."
 
-# One arXiv request at a time across the whole program, threads included.
-_arxiv_lock = threading.Lock()
-_arxiv_last = [0.0]
+
+class ArxivGate:
+    """Keeps arXiv API calls apart and one at a time.
+
+    `interval` is the least time between two calls (arXiv asks for at least 3 s;
+    the default leaves a margin). With `state_file`, the time of the last call
+    is shared through that file, so the website's background refresh and a
+    `python -m radar scrape` running together still wait for each other.
+    When arXiv answers 429 or 503 the call is retried after the wait arXiv asks
+    for (Retry-After), or after 15, 30, 60, 120 seconds."""
+
+    MIN_INTERVAL = 3.0
+
+    def __init__(self, interval: float = 5.0, state_file: str | None = None,
+                 retries: int = 4, backoff: float = 15.0, max_wait: float = 300.0):
+        self.interval = max(float(interval), self.MIN_INTERVAL)
+        self.state_file = state_file
+        self.retries = retries
+        self.backoff = backoff
+        self.max_wait = max_wait
+        self._lock = threading.Lock()
+        self._last = 0.0          # wall-clock time of the last call (this process)
+
+    # -- shared last-call time ------------------------------------------------
+    def _open_shared(self):
+        if not self.state_file:
+            return None
+        try:
+            import fcntl  # macOS and Linux
+        except ImportError:  # Windows: this process only
+            return None
+        f = open(self.state_file, "a+")
+        fcntl.flock(f, fcntl.LOCK_EX)  # waits while another process is calling arXiv
+        return f
+
+    @staticmethod
+    def _read(f) -> float:
+        f.seek(0)
+        try:
+            return float(f.read().strip() or 0)
+        except ValueError:
+            return 0.0
+
+    @staticmethod
+    def _write(f, t: float) -> None:
+        f.seek(0)
+        f.truncate()
+        f.write(repr(t))
+        f.flush()
+
+    def call(self, fn):
+        """Run fn() (one HTTP request) under the gate, retrying on 429/503."""
+        with self._lock:
+            shared = self._open_shared()
+            try:
+                for attempt in range(self.retries + 1):
+                    last = max(self._last, self._read(shared) if shared else 0.0)
+                    wait = self.interval - (time.time() - last)
+                    if wait > 0:
+                        time.sleep(wait)
+                    try:
+                        return fn()
+                    except FetchError as e:
+                        if e.code not in (429, 503) or attempt == self.retries:
+                            raise
+                        pause = e.retry_after if e.retry_after is not None else self.backoff * 2 ** attempt
+                        pause = min(max(pause, self.interval), self.max_wait)
+                        log.warning("arXiv asked to slow down (HTTP %s); waiting %.0f s", e.code, pause)
+                        time.sleep(pause)
+                    finally:
+                        self._last = time.time()
+                        if shared:
+                            self._write(shared, self._last)
+            finally:
+                if shared:
+                    shared.close()  # also releases the file lock
+
+
+arxiv_gate = ArxivGate()
+
+
+def configure_arxiv(interval: float | None = None, state_file: str | None = None) -> None:
+    """Set from sources.toml (`arxiv_interval_seconds`) and the data folder."""
+    global arxiv_gate
+    arxiv_gate = ArxivGate(interval if interval is not None else arxiv_gate.interval,
+                           state_file or arxiv_gate.state_file)
 
 
 @dataclass
@@ -53,14 +140,42 @@ class RawItem:
 class Page:
     """What a fetch returns: the bytes, and the text decoded with the page's charset."""
 
-    def __init__(self, url: str, content: bytes, charset: str | None):
+    def __init__(self, url: str, content: bytes, charset: str | None,
+                 etag: str = "", last_modified: str = ""):
         self.url = url
         self.content = content
         self.text = content.decode(charset or "utf-8", errors="replace")
+        self.etag = etag
+        self.last_modified = last_modified
+        self.hash = hashlib.sha256(content).hexdigest()
 
 
 class FetchError(Exception):
-    """A fetch failed; the message is short and readable."""
+    """A fetch failed; the message is short and readable. `code` is the HTTP
+    status when there was one, `retry_after` the seconds the site asked to wait."""
+
+    def __init__(self, message: str, code: int | None = None, retry_after: float | None = None):
+        super().__init__(message)
+        self.code = code
+        self.retry_after = retry_after
+
+
+class NotModified(Exception):
+    """The page is the same as when it was last fetched."""
+
+
+def _retry_after(headers) -> float | None:
+    value = headers.get("Retry-After") if headers is not None else None
+    if not value:
+        return None
+    value = value.strip()
+    if value.isdigit():
+        return float(value)
+    try:
+        when = email.utils.parsedate_to_datetime(value)
+        return max(0.0, when.timestamp() - time.time())
+    except (TypeError, ValueError):
+        return None
 
 
 def _new_browser(respect_robots: bool) -> mechanize.Browser:
@@ -82,34 +197,68 @@ def _new_browser(respect_robots: bool) -> mechanize.Browser:
 class Fetcher:
     """Fetches with mechanize, pausing between two requests to the same host.
 
-    respect_robots=False (the default in sources.toml) skips robots.txt."""
+    respect_robots=False (the default in sources.toml) skips robots.txt.
 
-    def __init__(self, delay: float = 1.0, respect_robots: bool = False):
+    With a `state` store (the database), get(url, conditional=True) avoids
+    fetching what has not changed: it sends If-None-Match / If-Modified-Since,
+    and raises NotModified when the site answers 304 or sends back exactly
+    the same bytes as last time. What it learns is kept aside until commit(),
+    so a source that fails half-way is fetched in full next time."""
+
+    def __init__(self, delay: float = 1.0, respect_robots: bool = False, state=None):
         self.delay = delay
         self.respect_robots = respect_robots
         self.browser = _new_browser(respect_robots)
+        self.state = state
+        self._pending: dict[str, tuple[str, str, str]] = {}
         self._last_hit: dict[str, float] = {}
 
-    def get(self, url: str) -> Page:
+    def commit(self) -> None:
+        if self.state is not None:
+            for url, (etag, modified, digest) in self._pending.items():
+                self.state.set_http_state(url, etag, modified, digest)
+        self._pending.clear()
+
+    def discard(self) -> None:
+        self._pending.clear()
+
+    def get(self, url: str, conditional: bool = False) -> Page:
+        known = self.state.get_http_state(url) if (conditional and self.state is not None) else {}
+        headers = {}
+        if known.get("etag"):
+            headers["If-None-Match"] = known["etag"]
+        if known.get("last_modified"):
+            headers["If-Modified-Since"] = known["last_modified"]
         host = urllib.parse.urlsplit(url).netloc
         wait = self.delay - (time.monotonic() - self._last_hit.get(host, 0))
         if wait > 0:
             time.sleep(wait)
         try:
-            resp = self.browser.open(url, timeout=TIMEOUT)
+            resp = self.browser.open(mechanize.Request(url, headers=headers), timeout=TIMEOUT)
             try:
                 content = resp.read()
                 info = resp.info()
                 charset = info.get_content_charset() if hasattr(info, "get_content_charset") else None
-                return Page(resp.geturl(), content, charset)
+                page = Page(resp.geturl(), content, charset,
+                            etag=info.get("ETag", "") or "", last_modified=info.get("Last-Modified", "") or "")
             finally:
                 resp.close()
                 self.browser.clear_history()  # don't keep every page in memory
+            if conditional:
+                self._pending[url] = (page.etag, page.last_modified, page.hash)
+                if known.get("content_hash") == page.hash:
+                    raise NotModified(url)
+            return page
         except mechanize.RobotExclusionError:
             raise FetchError("The site's robots.txt asks bots not to fetch this page")
         except mechanize.HTTPError as e:
+            retry = _retry_after(e.info() if hasattr(e, "info") else None)
             e.close()
-            raise FetchError(f"The site answered HTTP {e.code}")
+            if e.code == 304:
+                raise NotModified(url)
+            if e.code == 429:
+                raise FetchError("The site says too many requests (HTTP 429)", 429, retry)
+            raise FetchError(f"The site answered HTTP {e.code}", e.code, retry)
         except mechanize.URLError as e:
             reason = e.reason
             if isinstance(reason, (socket.timeout, TimeoutError)):
@@ -179,9 +328,13 @@ def parse_feed(content: bytes | str) -> list[RawItem]:
     return items
 
 
-def arxiv_url(query: str, max_results: int = 50) -> str:
+def arxiv_url(query: str, max_results: int = 50, since: date | None = None) -> str:
     """URL for the arXiv API, newest submissions first. `query` is in arXiv's
-    search syntax, e.g. 'cat:cs.GT AND abs:law'."""
+    search syntax, e.g. 'cat:cs.GT AND abs:law'. With `since`, only papers
+    submitted from that day on are asked for."""
+    if since:
+        until = date.today() + timedelta(days=1)
+        query = f"({query}) AND submittedDate:[{since:%Y%m%d}0000 TO {until:%Y%m%d}2359]"
     params = {
         "search_query": query,
         "start": 0,
@@ -214,17 +367,11 @@ def parse_arxiv(content: bytes | str) -> list[RawItem]:
     return items
 
 
-def fetch_arxiv(query: str, fetcher: Fetcher, max_results: int = 50) -> list[RawItem]:
-    """One API call, waiting so that calls are at least 3 seconds apart and
-    never overlap."""
-    with _arxiv_lock:
-        wait = ARXIV_MIN_INTERVAL - (time.monotonic() - _arxiv_last[0])
-        if wait > 0:
-            time.sleep(wait)
-        try:
-            page = fetcher.get(arxiv_url(query, max_results))
-        finally:
-            _arxiv_last[0] = time.monotonic()
+def fetch_arxiv(query: str, fetcher: Fetcher, max_results: int = 50,
+                since: date | None = None) -> list[RawItem]:
+    """One API call through the arXiv gate (spaced, one at a time, retried
+    politely when arXiv asks to slow down)."""
+    page = arxiv_gate.call(lambda: fetcher.get(arxiv_url(query, max_results, since)))
     return parse_arxiv(page.content)
 
 
@@ -371,24 +518,30 @@ def page_description(html_text: str) -> tuple[str, str]:
 # --------------------------------------------------------------------------- #
 # Dispatcher
 # --------------------------------------------------------------------------- #
-def fetch_source(src: dict, fetcher: Fetcher) -> list[RawItem]:
+def fetch_source(src: dict, fetcher: Fetcher, *, known=None, since: date | None = None,
+                 conditional: bool = False) -> list[RawItem]:
+    """Fetch one source.
+
+    known        function url -> bool: pages already stored are not opened again
+    since        arXiv only: ask just for papers submitted from this day on
+    conditional  skip the source (NotModified) when its page has not changed
+    """
     kind = src.get("type", "rss")
-    if kind == "google_news":
-        url = google_news_url(src["query"], src.get("country", "IN"))
-        return parse_feed(fetcher.get(url).content)
     if kind == "arxiv":
-        return fetch_arxiv(src["query"], fetcher, int(src.get("max_results", 50)))
-    url = src["url"]
+        return fetch_arxiv(src["query"], fetcher, int(src.get("max_results", 50)), since)
+    url = google_news_url(src["query"], src.get("country", "IN")) if kind == "google_news" else src["url"]
     if "arxiv.org/api" in url:
         raise ValueError("Use type = \"arxiv\" with a `query` for arXiv, so its API limits are kept")
-    if kind == "rss":
-        return parse_feed(fetcher.get(url).content)
+    if kind in ("rss", "google_news"):
+        return parse_feed(fetcher.get(url, conditional).content)
     if kind == "ical":
-        return parse_ics(fetcher.get(url).text, base_url=url)
+        return parse_ics(fetcher.get(url, conditional).text, base_url=url)
     if kind == "html":
-        items = parse_html_links(fetcher.get(url).text, url, src.get("link_pattern"))
-        # Optionally open each found page for its description (dates live there).
-        for item in items[: int(src.get("follow", 0))]:
+        items = parse_html_links(fetcher.get(url, conditional).text, url, src.get("link_pattern"))
+        # Optionally open found pages for their descriptions (dates live there),
+        # but never one that is already stored.
+        to_open = [it for it in items if not (known and known(it.url))]
+        for item in to_open[: int(src.get("follow", 0))]:
             try:
                 title, desc = page_description(fetcher.get(item.url).text)
                 item.summary = (item.summary + " " + desc).strip()

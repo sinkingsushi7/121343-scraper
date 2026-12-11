@@ -15,6 +15,11 @@ var SETTINGS = {
   minScore: 1.0,
   maxAgeDays: 180,
   refreshHours: 6,      // 1, 2, 4, 6, 8 or 12
+  // Don't fetch the same thing twice: each kind of source is checked at most this
+  // often (hours); a source can override it with minHours. "Fetch everything"
+  // on the Sources view ignores these.
+  minHours: { arxiv: 24, rss: 6, google_news: 6, ical: 12, html: 24 },
+  arxivIntervalMs: 5000,          // least time between two arXiv API calls (arXiv asks for at least 3 s)
   calendarName: 'LEAG Radar',   // events are added to this calendar (created if missing)
   starAddsToCalendar: true,     // starring an item with a date adds it to the calendar
   respectRobotsTxt: false   // true: skip pages a site's robots.txt asks bots to avoid
@@ -154,7 +159,8 @@ var SOURCES = [
 var COLUMNS = ['id', 'title', 'url', 'summary', 'source', 'kind', 'region', 'topics', 'deadline',
   'event_date', 'published', 'score', 'first_seen', 'last_seen', 'starred', 'hidden', 'manual',
   'notes', 'title_key', 'prestige', 'people', 'calendar_ids'];
-var SOURCE_COLUMNS = ['name', 'last_run', 'ok', 'found', 'kept', 'message'];
+var STATE_COLUMNS = ['url', 'etag', 'last_modified', 'hash'];
+var SOURCE_COLUMNS = ['name', 'last_run', 'ok', 'found', 'kept', 'message', 'last_success'];
 
 // ---------------------------------------------------------------------------
 // Setup
@@ -183,6 +189,7 @@ function getSpreadsheet_() {
   props.setProperty('SHEET_ID', ss.getId());
   ensureSheet_(ss, 'Items', COLUMNS);
   ensureSheet_(ss, 'Sources', SOURCE_COLUMNS);
+  ensureSheet_(ss, 'State', STATE_COLUMNS);
   return ss;
 }
 
@@ -197,7 +204,8 @@ function ensureSheet_(ss, name, cols) {
 // ---------------------------------------------------------------------------
 // Scraping
 // ---------------------------------------------------------------------------
-function scrapeAll() {
+function scrapeAll(force) {
+  force = force === true;
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(1000)) return 'A refresh is already running.';
   try {
@@ -207,7 +215,12 @@ function scrapeAll() {
     var today = isoToday_();
     var cutoff = isoDaysAgo_(SETTINGS.maxAgeDays);
     var yesterday = isoDaysAgo_(1);
-    var totalNew = 0, totalKept = 0, failures = 0;
+    var totalNew = 0, totalKept = 0, failures = 0, skipped = 0, unchanged = 0;
+    var prev = {};
+    ss.getSheetByName('Sources').getDataRange().getValues().slice(1).forEach(function (r) {
+      var o = {}; SOURCE_COLUMNS.forEach(function (c, i) { o[c] = r[i]; }); if (o.name) prev[o.name] = o;
+    });
+    var httpState = loadState_(ss);
 
     // Apps Script stops a run after 6 minutes. Work through the sources in a
     // circle and stop after 4.5 minutes; the next run carries on from there.
@@ -220,14 +233,26 @@ function scrapeAll() {
       if (Date.now() - began > 270000) return;
       done++;
       if (src.enabled === false) return;
-      var raw;
+      var p = prev[src.name] || {}, lastOk = p.last_success ? new Date(p.last_success) : null;
+      var minH = src.minHours !== undefined ? src.minHours : (SETTINGS.minHours[src.type] || 6);
+      if (!force && lastOk && !isNaN(lastOk) && (Date.now() - lastOk.getTime()) < minH * 3600e3) { skipped++; return; }
+      var since = (!force && src.type === 'arxiv' && lastOk && !isNaN(lastOk)) ? new Date(lastOk.getTime() - 2 * 864e5) : null;
+      var raw, nowIso = new Date().toISOString();
       try {
-        raw = fetchSource_(src);
+        raw = fetchSource_(src, { state: httpState, conditional: !force, since: since });
       } catch (e) {
+        if (e && e.notModified) {
+          unchanged++;
+          httpState.commit();
+          health.push([src.name, nowIso, true, p.found || 0, p.kept || 0, 'Unchanged since the last check', nowIso]);
+          return;
+        }
+        httpState.discard();
         failures++;
-        health.push([src.name, new Date().toISOString(), false, 0, 0, String(e.message || e).slice(0, 300)]);
+        health.push([src.name, nowIso, false, 0, 0, String(e.message || e).slice(0, 300), p.last_success || '']);
         return;
       }
+      httpState.commit();
       var kept = 0, minTopics = src.minTopics || SETTINGS.minTopics;
       raw.forEach(function (it) {
         if (it.published && it.published < cutoff) return;
@@ -249,13 +274,15 @@ function scrapeAll() {
         }, false)) totalNew++;
       });
       totalKept += kept;
-      health.push([src.name, new Date().toISOString(), true, raw.length, kept, '']);
+      health.push([src.name, nowIso, true, raw.length, kept, '', nowIso]);
     });
 
     props.setProperty('NEXT_SOURCE', String((startAt + done) % SOURCES.length));
     saveItems_(ss, store);
     saveHealth_(ss, health);
+    saveState_(ss, httpState);
     var summary = totalNew + ' new, ' + totalKept + ' relevant, ' + failures + ' source(s) failed' +
+      ((unchanged || skipped) ? '; ' + unchanged + ' unchanged, ' + skipped + ' checked recently (skipped)' : '') +
       (done < SOURCES.length ? ' (' + (SOURCES.length - done) + ' sources left for the next run)' : '');
     PropertiesService.getScriptProperties().setProperty('LAST_SUMMARY', today + ': ' + summary);
     return summary;
@@ -270,54 +297,128 @@ function saveHealth_(ss, health) {
   var old = sh.getDataRange().getValues().slice(1), byName = {};
   old.forEach(function (r) { if (r[0]) byName[r[0]] = r; });
   health.forEach(function (r) { byName[r[0]] = r; });
-  var rows = SOURCES.map(function (s) { return byName[s.name]; }).filter(Boolean);
+  var rows = SOURCES.map(function (s) { return byName[s.name]; }).filter(Boolean).map(function (r) {
+    r = r.slice(0, SOURCE_COLUMNS.length);
+    while (r.length < SOURCE_COLUMNS.length) r.push('');   // rows from an older version
+    return r;
+  });
   sh.clearContents();
   sh.getRange(1, 1, 1, SOURCE_COLUMNS.length).setValues([SOURCE_COLUMNS]);
   if (rows.length) sh.getRange(2, 1, rows.length, SOURCE_COLUMNS.length).setValues(rows);
 }
 
 var ARXIV_API = 'https://export.arxiv.org/api/query';
-var ARXIV_MIN_INTERVAL_MS = 3000;
 var arxivLastCall_ = 0;
 
-function arxivUrl_(query, maxResults) {
+function arxivUrl_(query, maxResults, since) {
+  if (since) {
+    var ymd = function (d) { return Utilities.formatDate(d, 'UTC', 'yyyyMMdd'); };
+    query = '(' + query + ') AND submittedDate:[' + ymd(since) + '0000 TO ' + ymd(new Date(Date.now() + 864e5)) + '2359]';
+  }
   return ARXIV_API + '?search_query=' + encodeURIComponent(query) + '&start=0&max_results=' +
     Math.max(1, Math.min(Number(maxResults) || 50, 100)) + '&sortBy=submittedDate&sortOrder=descending';
 }
 
-function fetchSource_(src) {
+/** opts: state (what pages looked like last time), conditional (skip when
+ *  unchanged), since (arXiv: only papers submitted from this date). */
+function fetchSource_(src, opts) {
+  opts = opts || {};
   var url = src.url;
-  if (src.type === 'arxiv') {
-    // One call at a time (runs hold the script lock) and at least 3 seconds apart.
-    var wait = ARXIV_MIN_INTERVAL_MS - (Date.now() - arxivLastCall_);
-    if (wait > 0) Utilities.sleep(wait);
-    try { return parseFeed_(fetchText_(arxivUrl_(src.query, src.maxResults)), true); }
-    finally { arxivLastCall_ = Date.now(); }
-  }
+  if (src.type === 'arxiv') return fetchArxiv_(src, opts.since);
   if (url && url.indexOf('arxiv.org/api') >= 0) throw new Error('Use type "arxiv" with a query for arXiv');
   if (src.type === 'google_news') {
     var c = src.country || 'IN';
     url = 'https://news.google.com/rss/search?q=' + encodeURIComponent(src.query) +
       '&hl=en-' + c + '&gl=' + c + '&ceid=' + c + ':en';
   }
-  var text = fetchText_(url);
+  var text = fetchText_(url, opts.conditional ? opts.state : null);
   if (src.type === 'rss' || src.type === 'google_news') return parseFeed_(text);
   if (src.type === 'ical') return parseIcs_(text, url);
   if (src.type === 'html') return parseHtmlLinks_(text, url, src.linkPattern);
   throw new Error('Unknown source type ' + src.type);
 }
 
-function fetchText_(url) {
+/** One arXiv API call: spaced (SETTINGS.arxivIntervalMs, never under 3 s), one at a time
+ *  (runs hold the script lock), and retried after the wait arXiv asks for when it answers
+ *  429 or 503 (Retry-After), else after 15, 30, 60 s. */
+function fetchArxiv_(src, since) {
+  var interval = Math.max(SETTINGS.arxivIntervalMs || 5000, 3000);
+  var props = PropertiesService.getScriptProperties();
+  for (var attempt = 0; ; attempt++) {
+    var last = Math.max(arxivLastCall_, Number(props.getProperty('ARXIV_LAST_CALL') || 0));
+    var wait = interval - (Date.now() - last);
+    if (wait > 0) Utilities.sleep(wait);
+    try {
+      return parseFeed_(fetchText_(arxivUrl_(src.query, src.maxResults, since), null), true);
+    } catch (e) {
+      if (!e || (e.code !== 429 && e.code !== 503) || attempt >= 3) throw e;
+      var pause = e.retryAfter !== null && e.retryAfter !== undefined ? e.retryAfter * 1000 : 15000 * Math.pow(2, attempt);
+      Utilities.sleep(Math.min(Math.max(pause, interval), 120000));
+    } finally {
+      arxivLastCall_ = Date.now();
+      props.setProperty('ARXIV_LAST_CALL', String(arxivLastCall_));
+    }
+  }
+}
+
+function httpError_(message, code, retryAfter) {
+  var e = new Error(message);
+  e.code = code;
+  e.retryAfter = retryAfter;
+  return e;
+}
+
+/** state: when given, sends If-None-Match / If-Modified-Since and throws
+ *  {notModified: true} when the page is the same as last time. */
+function fetchText_(url, state) {
   if (SETTINGS.respectRobotsTxt && !robotsAllowed_(url)) {
     throw new Error("The site's robots.txt asks bots not to fetch this page");
   }
-  var r = UrlFetchApp.fetch(url, {
-    muteHttpExceptions: true, followRedirects: true,
-    headers: { 'User-Agent': 'Mozilla/5.0 (compatible; LEAG-Radar/1.0; personal research aggregator)' }
-  });
+  var headers = { 'User-Agent': 'Mozilla/5.0 (compatible; LEAG-Radar/1.0; personal research aggregator)' };
+  var known = state ? state.get(url) : null;
+  if (known && known.etag) headers['If-None-Match'] = known.etag;
+  if (known && known.last_modified) headers['If-Modified-Since'] = known.last_modified;
+  var r = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true, headers: headers });
   var code = r.getResponseCode();
-  if (code >= 400) throw new Error('The site answered HTTP ' + code);
-  return r.getContentText();
+  if (code === 304) throw { notModified: true };
+  if (code >= 400) {
+    var h = r.getHeaders() || {}, ra = h['Retry-After'] || h['retry-after'];
+    var secs = ra && /^\d+$/.test(String(ra).trim()) ? Number(ra) : null;
+    throw httpError_(code === 429 ? 'The site says too many requests (HTTP 429)' : 'The site answered HTTP ' + code, code, secs);
+  }
+  var text = r.getContentText();
+  if (state) {
+    var rh = r.getHeaders() || {};
+    var hash = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, text, Utilities.Charset.UTF_8));
+    state.stage(url, { etag: rh['ETag'] || rh['Etag'] || '', last_modified: rh['Last-Modified'] || '', hash: hash });
+    if (known && known.hash === hash) throw { notModified: true };
+  }
+  return text;
+}
+
+// ---- what pages looked like last time (the State sheet) -------------------
+function loadState_(ss) {
+  var rows = ss.getSheetByName('State').getDataRange().getValues().slice(1), map = {}, pending = {};
+  rows.forEach(function (r) { if (r[0]) map[r[0]] = { etag: r[1], last_modified: r[2], hash: r[3] }; });
+  return {
+    map: map,
+    get: function (url) { return map[url] || null; },
+    stage: function (url, v) { pending[url] = v; },
+    commit: function () { Object.keys(pending).forEach(function (u) { map[u] = pending[u]; }); pending = {}; },
+    discard: function () { pending = {}; }
+  };
+}
+
+function saveState_(ss, state) {
+  var sh = ss.getSheetByName('State');
+  var rows = Object.keys(state.map).map(function (u) { var v = state.map[u]; return [u, v.etag || '', v.last_modified || '', v.hash || '']; });
+  sh.clearContents();
+  sh.getRange(1, 1, 1, STATE_COLUMNS.length).setValues([STATE_COLUMNS]);
+  if (rows.length) {
+    var range = sh.getRange(2, 1, rows.length, STATE_COLUMNS.length);
+    range.setNumberFormat('@');
+    range.setValues(rows);
+  }
 }
 
 /** Minimal robots.txt check: the "User-agent: *" group's Disallow lines. */
@@ -680,4 +781,5 @@ function addManual(form) {
   return true;
 }
 
-function refreshNow() { return scrapeAll(); }
+/** force: fetch everything in full, ignoring the waiting times. */
+function refreshNow(force) { return scrapeAll(force === true); }

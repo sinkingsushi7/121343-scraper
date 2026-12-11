@@ -62,11 +62,19 @@ It comes in two versions. Both have the same features:
 ## How pages are fetched
 
 - **arXiv:** only through arXiv's official API at `export.arxiv.org/api/query`, with sources of `type = "arxiv"`
-  and a `query` in arXiv's search syntax. Calls are made one at a time and at least 3 seconds apart. Each query
-  asks for at most 100 papers, and items link to the paper's own page on arXiv. The site shows arXiv's
+  and a `query` in arXiv's search syntax. Items link to the paper's page on arXiv, and the site shows arXiv's
   acknowledgement: "Thank you to arXiv for use of its open access interoperability." Feeding an arXiv API address
-  to any other source type is refused, so these limits can't be bypassed by accident. Read arXiv's API terms at
-  https://info.arxiv.org/help/api/tou.html and adjust `ARXIV_MIN_INTERVAL` in `radar/sources.py` if they ask for more.
+  to any other source type is refused, so these limits can't be bypassed by accident. arXiv's API terms are at
+  https://info.arxiv.org/help/api/tou.html. To stay inside arXiv's limits:
+  - **Spacing:** calls are made one at a time, at least `arxiv_interval_seconds` apart. The default is 5; arXiv
+    asks for at least 3, and lower settings are raised to 3.
+  - **Across processes:** the time of the last call is shared through `data/arxiv_last_call`. So the website's
+    background refresh and a `python -m radar scrape` running at the same time wait for each other instead of
+    doubling the rate. This works on macOS and Linux.
+  - **Backing off:** if arXiv still answers "too many requests" (HTTP 429) or "busy" (503), the call waits as long
+    as arXiv's `Retry-After` header asks, or 15, 30, 60, then 120 seconds. Then it tries again, up to 4 times.
+  - **Fewer calls:** each arXiv search runs once a day, because arXiv announces new papers daily. It asks only for
+    papers submitted since the last check, with two days of overlap, and at most 100 papers per query.
 - **Everything else:** fetched with [mechanize](https://mechanize.readthedocs.io/), a programmable browser, with
   `set_handle_robots(False)`. robots.txt is not consulted. To obey it again, set
   `respect_robots_txt = true` in `sources.toml`, or `respectRobotsTxt: true` in `Code.gs`. Some sites may also
@@ -100,6 +108,21 @@ Every item with a date has a **📅 Add to calendar** menu. Deadlines are added 
 - **Calendar file (.ics):** the file carries the same reminders. To import it, open Google Calendar's
   **Settings › Import & export › Import**. Google Calendar can't subscribe to the local site, because the site
   only exists on your computer.
+
+## Not fetching the same things again
+
+- **Each source is checked at most every few hours.** The defaults are arXiv once a day, feeds and news searches
+  every 6 hours, iCal calendars every 12, and web pages once a day. Change them under `[settings.min_hours]` in
+  `sources.toml`, or per source with `min_hours = …`. A source checked more recently is skipped. The Sources page
+  shows when each one is next due.
+- **Unchanged pages aren't downloaded or read again.** The site remembers each page's `ETag` and `Last-Modified`
+  headers and asks "has this changed since?". When the server says no (HTTP 304), or sends back exactly the same
+  content as last time, the source is marked *Unchanged since the last check* and nothing is parsed.
+- **Pages already in the database aren't opened again** when a society or university page lists them.
+- **arXiv is asked only for papers newer than its last check.**
+- **To fetch everything regardless**, run `python -m radar scrape --force`, or press **Fetch everything now** on
+  the Sources page. arXiv calls stay spaced out even then. The Google version has the same rules, set in
+  `SETTINGS.minHours` and `arxivIntervalMs` in `Code.gs`, with page details kept in a *State* tab of its Sheet.
 
 ## About LinkedIn
 
@@ -284,7 +307,7 @@ The Node tests also check that the Google version tags items exactly like the Py
 
 ```
 radar/classify.py      fields, type, India/online/international, date extraction, scoring
-radar/sources.py       fetching: mechanize for feeds and pages, the arXiv API (rate-limited)
+radar/sources.py       fetching: mechanize for feeds and pages, the arXiv API (rate-limited, retried), change detection
 radar/db.py            SQLite storage, de-duplication, filters
 radar/scrape.py        runs all sources, keeps what is relevant
 radar/app.py           the website (Flask)

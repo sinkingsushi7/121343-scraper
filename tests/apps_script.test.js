@@ -124,3 +124,52 @@ test('adding to Google Calendar: all-day events, reminders, no duplicates', () =
   assert.strictEqual(made[0].day.getDate(), 2);
   assert.match(ctx.addItemToCalendar_(cal, { title: 'x', url: 'u' }), /No date/);
 });
+
+// ---- arXiv spacing / retries and skipping unchanged pages, with Google services faked ----
+function gasSandbox(responses) {
+  const props = {}, sleeps = [], fetched = [];
+  let now = 1e12;
+  const c = vm.createContext({
+    console,
+    Date: class extends Date { constructor(...a) { a.length ? super(...a) : super(now); } static now() { return now; } },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] ?? null, setProperty: (k, v) => { props[k] = v; } }) },
+    Utilities: {
+      sleep: ms => { sleeps.push(ms); now += ms; },
+      formatDate: (d, tz, f) => d.toISOString().slice(0, 10).replace(/-/g, ''),
+      computeDigest: (alg, text) => Array.from(require('crypto').createHash('sha256').update(text).digest()),
+      base64Encode: bytes => Buffer.from(bytes.map(b => b & 0xff)).toString('base64'),
+      DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' }
+    },
+    UrlFetchApp: { fetch: (url, opts) => {
+      fetched.push({ url, headers: opts.headers });
+      const r = responses.shift();
+      return { getResponseCode: () => r.code, getHeaders: () => r.headers || {}, getContentText: () => r.body || '' };
+    } },
+    XmlService: null
+  });
+  for (const f of ['Classify.gs', 'People.gs', 'Code.gs']) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), c);
+  c.parseFeed_ = () => [{ title: 'paper', url: 'u' }];   // XML parsing is Google's; not under test here
+  return { c, props, sleeps, fetched, advance: ms => { now += ms; } };
+}
+
+test('Apps Script: arXiv calls spaced, retried after Retry-After, only new papers asked for', () => {
+  const g = gasSandbox([{ code: 200 }, { code: 429, headers: { 'Retry-After': '20' } }, { code: 503 }, { code: 200 }]);
+  g.c.fetchArxiv_({ query: 'cat:cs.GT' }, null);
+  g.advance(1000);
+  g.c.fetchArxiv_({ query: 'cat:cs.GT' }, new Date(Date.UTC(2026, 11, 1)));
+  assert.deepStrictEqual(g.sleeps, [4000, 20000, 5000, 30000, 5000]);
+  assert.match(decodeURIComponent(g.fetched[1].url), /\(cat:cs\.GT\) AND submittedDate:\[202612010000 TO /);
+  assert.ok(Number(g.props.ARXIV_LAST_CALL) > 0);            // shared with the next run
+});
+
+test('Apps Script: unchanged pages are recognised', () => {
+  const g = gasSandbox([{ code: 200, body: 'same', headers: { ETag: '"v1"' } }, { code: 304 }, { code: 200, body: 'same' }]);
+  const map = {}; let pending = {};
+  const state = { get: u => map[u] || null, stage: (u, v) => { pending[u] = v; },
+    commit() { Object.assign(map, pending); pending = {}; }, discard() { pending = {}; } };
+  assert.strictEqual(g.c.fetchText_('https://x.org/feed', state), 'same');
+  state.commit();
+  assert.throws(() => g.c.fetchText_('https://x.org/feed', state), e => e.notModified === true);   // 304
+  assert.strictEqual(g.fetched[1].headers['If-None-Match'], '"v1"');
+  assert.throws(() => g.c.fetchText_('https://x.org/feed', state), e => e.notModified === true);   // same bytes
+});

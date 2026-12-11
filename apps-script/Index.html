@@ -135,6 +135,10 @@
 
   <section id="view-sources" style="display:none">
     <h2>Sources</h2>
+    <p class="muted">To avoid fetching the same things again, each source is checked at most every few hours
+      (arXiv once a day, feeds every 6 hours, web pages once a day); unchanged pages are not read again, and arXiv is
+      only asked for papers since the last check. <a href="#" onclick="refreshAll();return false">Fetch everything now
+      (ignore waiting times)</a></p>
     <p class="muted">Edit the SOURCES list at the top of Code.gs to change these. Data lives in <a id="sheetLink" target="_blank">this Google Sheet</a>.</p>
     <table><thead><tr><th>Name</th><th>Last run</th><th>Found</th><th>Kept</th><th>Status</th></tr></thead><tbody id="srcRows"></tbody></table>
   </section>
@@ -265,7 +269,7 @@ function renderSources() {
   document.getElementById('srcRows').innerHTML = DATA.sources.map(function (s) {
     var ok = s.ok === true || s.ok === 'TRUE' || s.ok === 'true';
     return '<tr><td>' + esc(s.name) + '</td><td>' + esc(String(s.last_run).slice(0, 16).replace('T', ' ')) + '</td><td>' +
-      esc(s.found) + '</td><td>' + esc(s.kept) + '</td><td class="' + (ok ? 'ok">OK' : 'bad">' + esc(s.message)) + '</td></tr>';
+      esc(s.found) + '</td><td>' + esc(s.kept) + '</td><td class="' + (ok ? 'ok">' + esc(s.message || 'OK') : 'bad">' + esc(s.message)) + '</td></tr>';
   }).join('');
 }
 
@@ -369,6 +373,10 @@ function del(id) {
   if (!confirm('Delete this entry?')) return;
   DATA.items = DATA.items.filter(function (i) { return i.id !== id; }); render();
   google.script.run.withFailureHandler(fail).deleteItem(id);
+}
+function refreshAll() {
+  if (!confirm('Fetch every source in full now, ignoring the waiting times? arXiv calls are still spaced out.')) return;
+  google.script.run.withSuccessHandler(function (s) { alert(s); load(); }).withFailureHandler(fail).refreshNow(true);
 }
 function refresh() {
   var b = document.getElementById('refresh'); b.disabled = true; b.textContent = 'Refreshing… (up to a few minutes)';

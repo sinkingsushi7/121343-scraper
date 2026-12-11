@@ -1,5 +1,5 @@
 import urllib.parse
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
@@ -109,7 +109,7 @@ def test_normalize_url():
 def test_run_end_to_end(tmp_path, monkeypatch):
     payload = {"feed": RSS, "cal": ICS}
 
-    def fake_fetch(src, fetcher):
+    def fake_fetch(src, fetcher, **kw):
         if src["type"] == "boom":
             raise RuntimeError("site down")
         text = payload[src["url"]]
@@ -133,14 +133,16 @@ def test_run_end_to_end(tmp_path, monkeypatch):
 
     # Star survives a re-run, nothing is duplicated
     db.set_flag(cfp["id"], "starred", True)
-    assert scrape.run(cfg, db).startswith("0 new, 2 relevant")
+    # Straight away again: everything was checked moments ago, so it is skipped
+    assert scrape.run(cfg, db).endswith("2 checked recently (skipped)")
+    assert scrape.run(cfg, db, force=True).startswith("0 new, 2 relevant")
     assert db.get(cfp["id"])["starred"] == 1
     assert {s["name"]: s["ok"] for s in db.sources()} == {"feed": 1, "cal": 1, "broken": 0}
 
 
 def test_past_items_dropped(tmp_path, monkeypatch):
     old = (date.today() - timedelta(days=30)).strftime("%d %B %Y")
-    monkeypatch.setattr(scrape, "fetch_source", lambda s, f: [
+    monkeypatch.setattr(scrape, "fetch_source", lambda s, f, **kw: [
         sources.RawItem(title="Law and economics conference", url="https://x.org/old",
                         summary=f"Held on {old}")])
     db = DB(tmp_path / "t.db")
@@ -224,7 +226,7 @@ def test_old_database_is_upgraded(tmp_path):
 
 
 def test_new_filters(tmp_path, monkeypatch):
-    monkeypatch.setattr(scrape, "fetch_source", lambda s, f: [
+    monkeypatch.setattr(scrape, "fetch_source", lambda s, f, **kw: [
         sources.RawItem(title="Postdoc in law and economics at Stanford", url="https://x.org/1"),
         sources.RawItem(title="Blog: market design in courts", url="https://x.org/2",
                         author="Alvin Roth"),
@@ -376,21 +378,121 @@ def test_arxiv_url_and_parse():
     assert it.published == "2026-12-08"
 
 
-def test_arxiv_calls_are_spaced(monkeypatch):
-    calls, sleeps = [], []
-    clock = [1000.0]
-    monkeypatch.setattr(sources.time, "monotonic", lambda: clock[0])
-    monkeypatch.setattr(sources.time, "sleep", lambda s: (sleeps.append(s), clock.__setitem__(0, clock[0] + s)))
-    sources._arxiv_last[0] = 0.0
+class _Clock:
+    """Fake time for sources.time: sleeping moves the clock on."""
+    def __init__(self, monkeypatch):
+        self.t, self.sleeps = 1000.0, []
+        monkeypatch.setattr(sources.time, "time", lambda: self.t)
+        monkeypatch.setattr(sources.time, "monotonic", lambda: self.t)
+        monkeypatch.setattr(sources.time, "sleep", self.sleep)
+
+    def sleep(self, s):
+        self.sleeps.append(s)
+        self.t += s
+
+
+def test_arxiv_calls_are_spaced(monkeypatch, tmp_path):
+    clock = _Clock(monkeypatch)
+    sources.configure_arxiv(interval=5, state_file=str(tmp_path / "gate"))
+    calls = []
 
     class F:
-        def get(self, url):
+        def get(self, url, conditional=False):
             calls.append(url)
             return sources.Page(url, ARXIV_ATOM.encode(), "utf-8")
     sources.fetch_arxiv("a", F())
-    clock[0] += 1.0                       # next call only 1 s later
+    clock.t += 1.0                        # next call only 1 s later
     sources.fetch_arxiv("b", F())
-    assert len(calls) == 2 and sleeps == [pytest.approx(2.0)]
+    assert len(calls) == 2 and clock.sleeps == [pytest.approx(4.0)]
+    # Another process (a fresh gate on the same file) also waits
+    sources.configure_arxiv(interval=5, state_file=str(tmp_path / "gate"))
+    sources.arxiv_gate._last = 0.0
+    clock.sleeps.clear()
+    sources.fetch_arxiv("c", F())
+    assert clock.sleeps == [pytest.approx(5.0)]
+    # Never closer than arXiv's 3 seconds, whatever the setting
+    assert sources.ArxivGate(interval=1).interval == 3.0
+
+
+def test_arxiv_backs_off_when_asked(monkeypatch, tmp_path):
+    clock = _Clock(monkeypatch)
+    sources.configure_arxiv(interval=5, state_file=str(tmp_path / "gate"))
+    answers = [sources.FetchError("slow down", 429, 20.0), sources.FetchError("busy", 503, None), "ok"]
+
+    class F:
+        def get(self, url, conditional=False):
+            a = answers.pop(0)
+            if isinstance(a, Exception):
+                raise a
+            return sources.Page(url, ARXIV_ATOM.encode(), "utf-8")
+    [item] = sources.fetch_arxiv("q", F())
+    assert item.title.startswith("Mechanism Design")
+    waits = [w for w in clock.sleeps if w > 5.5]
+    assert waits == [pytest.approx(20.0), pytest.approx(30.0)]   # Retry-After, then 15 * 2**1
+    # A different error is not retried
+    answers[:] = [sources.FetchError("gone", 404)]
+    with pytest.raises(sources.FetchError):
+        sources.fetch_arxiv("q", F())
+
+
+def test_arxiv_asks_only_for_new_papers():
+    url = sources.arxiv_url("cat:cs.GT", 40, since=date(2026, 12, 1))
+    q = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)["search_query"][0]
+    assert q.startswith("(cat:cs.GT) AND submittedDate:[202612010000 TO ")
+
+
+def test_unchanged_pages_and_known_pages_are_skipped(local_site, tmp_path, monkeypatch):
+    for k in ("http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("no_proxy", "127.0.0.1")
+    db = DB(tmp_path / "s.db")
+    f = sources.Fetcher(delay=0, state=db)
+    src = {"name": "feed", "type": "rss", "url": local_site + "/feed"}
+    assert len(sources.fetch_source(src, f, conditional=True)) == 2
+    f.commit()
+    with pytest.raises(sources.NotModified):        # same bytes as last time
+        sources.fetch_source(src, f, conditional=True)
+    assert len(sources.fetch_source(src, f, conditional=False)) == 2   # --force
+
+    # Detail pages already stored are not opened again
+    opened = []
+    page = "<a href='/events/a'>Annual conference A</a> <a href='/events/b'>Annual conference B</a>"
+
+    class F:
+        def get(self, url, conditional=False):
+            opened.append(url)
+            return sources.Page(url, page.encode() if url.endswith("/list") else b"<title>T</title>", "utf-8")
+    html_src = {"type": "html", "url": "https://soc.org/list", "follow": 5}
+    sources.fetch_source(html_src, F(), known=lambda u: u.endswith("/a"))
+    assert opened == ["https://soc.org/list", "https://soc.org/events/b"]
+
+
+def test_sources_checked_recently_are_skipped(tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr(scrape, "fetch_source", lambda s, f, **kw: (seen.append((s["name"], kw)), [])[1])
+    cfg = {"settings": {"people_file": str(tmp_path / "x.csv"), "database": str(tmp_path / "d.db"),
+                        "min_hours": {"rss": 6}},
+           "source": [{"name": "feed", "type": "rss", "url": "u"},
+                      {"name": "papers", "type": "arxiv", "query": "cat:cs.GT"},
+                      {"name": "hourly", "type": "rss", "url": "v", "min_hours": 0}]}
+    db = scrape.db_from_config(cfg)
+    scrape.run(cfg, db)
+    assert [n for n, _ in seen] == ["feed", "papers", "hourly"]
+    assert seen[1][1]["since"] is None                      # first arXiv run: no date limit
+    seen.clear()
+    assert "2 checked recently" in scrape.run(cfg, db)
+    assert [n for n, _ in seen] == ["hourly"]
+    # Pretend the arXiv source was last checked 2 days ago: it runs, asking only for new papers
+    db.conn.execute("UPDATE sources SET last_success = ? WHERE name = 'papers'",
+                    ((datetime.now(timezone.utc) - timedelta(days=2)).isoformat(),))
+    seen.clear()
+    scrape.run(cfg, db)
+    [(name, kw)] = [x for x in seen if x[0] == "papers"]
+    assert kw["since"] == date.today() - timedelta(days=4)
+    assert kw["conditional"] is True
+    seen.clear()
+    scrape.run(cfg, db, force=True)
+    assert len(seen) == 3 and all(kw["conditional"] is False for _, kw in seen)
 
 
 def test_arxiv_only_through_api_type():
@@ -431,3 +533,18 @@ def test_calendar_files_and_buttons(tmp_path):
     assert "SUMMARY:Deadline: Conference on law\\, economics\\; and AI" in ics
     c.post(f"/item/{it['id']}/star", data={"value": "1"})
     assert c.get("/calendar.ics").headers["Content-Disposition"].startswith("attachment")
+
+
+def test_sources_page_shows_next_check_and_force(tmp_path, monkeypatch):
+    from radar.app import create_app
+    cfg = {"settings": {"people_file": str(tmp_path / "x.csv"), "database": str(tmp_path / "d.db")},
+           "source": [{"name": "feed", "type": "rss", "url": "u"}]}
+    app = create_app(cfg)
+    app.config["RADAR_DB"].record_source("feed", True, 3, 1)
+    page = app.test_client().get("/sources").get_data(as_text=True)
+    assert "Fetch everything now" in page and " UTC" in page
+    forced = []
+    monkeypatch.setattr(scrape, "run_in_background", lambda c, d, force=False: forced.append(force))
+    app.test_client().post("/refresh", data={"force": "1"})
+    app.test_client().post("/refresh")
+    assert forced == [True, False]

@@ -2,6 +2,7 @@
 
     python -m radar scrape            fetch every source once
     python -m radar scrape -s NAME    fetch one source
+    python -m radar scrape --force    fetch everything, even if checked recently
     python -m radar serve             start the website on http://127.0.0.1:8000
 """
 import argparse
@@ -16,6 +17,8 @@ def main() -> None:
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("scrape", help="fetch sources now")
     s.add_argument("-s", "--source", help="only this source (its name)")
+    s.add_argument("--force", action="store_true",
+                   help="fetch everything in full, even sources checked recently or unchanged")
     v = sub.add_parser("serve", help="run the website")
     v.add_argument("--host", default="127.0.0.1")
     v.add_argument("--port", type=int, default=8000)
@@ -28,7 +31,7 @@ def main() -> None:
 
     if args.cmd == "scrape":
         db = scrape.db_from_config(cfg)
-        print(scrape.run(cfg, db, only=args.source))
+        print(scrape.run(cfg, db, only=args.source, force=args.force))
     else:
         from .app import create_app
         app = create_app(cfg)

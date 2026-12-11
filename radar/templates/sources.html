@@ -4,8 +4,15 @@
 <h2>Sources</h2>
 <p class="muted">Edit <code>sources.toml</code> to add, remove or switch off sources, then restart.
 {% if status.running %}<b>A refresh is running now. Reload this page in a minute.</b>{% endif %}</p>
+<p class="muted">To avoid fetching the same things again, each source is checked at most every few hours
+(arXiv once a day, feeds every 6 hours, web pages once a day). Pages that haven't changed are not read again, and
+arXiv is only asked for papers since the last check. <b>Refresh now</b> follows these rules.</p>
+<form method="post" action="{{ url_for('refresh') }}" onsubmit="return confirm('Fetch every source in full now, ignoring the waiting times? arXiv calls are still spaced out.')">
+  <input type="hidden" name="force" value="1">
+  <button {% if status.running %}disabled{% endif %}>Fetch everything now (ignore waiting times)</button>
+</form>
 <table class="sources">
-  <thead><tr><th>Name</th><th>Type</th><th>Group</th><th>Last run</th><th>Found</th><th>Kept</th><th>Status</th></tr></thead>
+  <thead><tr><th>Name</th><th>Type</th><th>Group</th><th>Last run</th><th>Found</th><th>Kept</th><th>Status</th><th>Next check</th></tr></thead>
   <tbody>
   {% for s in rows %}
   <tr class="{% if not s.get('enabled', True) %}off{% endif %}">
@@ -13,13 +20,14 @@
     <td>{{ s.type }}</td>
     <td>{{ s.get('group','') }}</td>
     {% if not s.get('enabled', True) %}
-      <td colspan="4" class="muted">switched off</td>
+      <td colspan="5" class="muted">switched off</td>
     {% elif s.health %}
       <td>{{ s.health.last_run[:16].replace('T',' ') }}</td>
       <td>{{ s.health.found }}</td><td>{{ s.health.kept }}</td>
-      <td class="{{ 'ok' if s.health.ok else 'bad' }}">{{ 'OK' if s.health.ok else s.health.message }}</td>
+      <td class="{{ 'ok' if s.health.ok else 'bad' }}">{{ (s.health.message or 'OK') if s.health.ok else s.health.message }}</td>
+      <td class="muted">{{ s.next ~ ' UTC' if s.next else 'next refresh' }}</td>
     {% else %}
-      <td colspan="4" class="muted">not run yet</td>
+      <td colspan="5" class="muted">not run yet</td>
     {% endif %}
   </tr>
   {% endfor %}

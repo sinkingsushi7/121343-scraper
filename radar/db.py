@@ -51,7 +51,16 @@ CREATE TABLE IF NOT EXISTS sources (
     ok          INTEGER,
     found       INTEGER DEFAULT 0,
     kept        INTEGER DEFAULT 0,
-    message     TEXT DEFAULT ''
+    message     TEXT DEFAULT '',
+    last_success TEXT
+);
+-- What each fetched address looked like last time, to skip unchanged pages.
+CREATE TABLE IF NOT EXISTS http_state (
+    url           TEXT PRIMARY KEY,
+    etag          TEXT DEFAULT '',
+    last_modified TEXT DEFAULT '',
+    content_hash  TEXT DEFAULT '',
+    updated       TEXT
 );
 """
 
@@ -82,6 +91,10 @@ class DB:
         for col, decl in (("prestige", "INTEGER DEFAULT 0"), ("people", "TEXT DEFAULT '[]'")):
             if col not in have:
                 self.conn.execute(f"ALTER TABLE items ADD COLUMN {col} {decl}")
+        have = {r["name"] for r in self.conn.execute("PRAGMA table_info(sources)")}
+        if "last_success" not in have:
+            self.conn.execute("ALTER TABLE sources ADD COLUMN last_success TEXT")
+            self.conn.execute("UPDATE sources SET last_success = last_run WHERE ok = 1")
         self.conn.commit()
 
     # ---- writes ---------------------------------------------------------- #
@@ -142,14 +155,44 @@ class DB:
         self.conn.commit()
 
     def record_source(self, name: str, ok: bool, found: int, kept: int, message: str = "") -> None:
+        ts = now()
         self.conn.execute(
-            """INSERT INTO sources (name, last_run, ok, found, kept, message)
-               VALUES (?, ?, ?, ?, ?, ?)
+            """INSERT INTO sources (name, last_run, ok, found, kept, message, last_success)
+               VALUES (?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(name) DO UPDATE SET last_run = excluded.last_run,
                ok = excluded.ok, found = excluded.found, kept = excluded.kept,
-               message = excluded.message""",
-            (name, now(), int(ok), found, kept, message[:500]),
+               message = excluded.message,
+               last_success = COALESCE(excluded.last_success, sources.last_success)""",
+            (name, ts, int(ok), found, kept, message[:500], ts if ok else None),
         )
+        self.conn.commit()
+
+    def source_state(self, name: str) -> dict | None:
+        row = self.conn.execute("SELECT * FROM sources WHERE name = ?", (name,)).fetchone()
+        return dict(row) if row else None
+
+    def has_url(self, url: str) -> bool:
+        """Is this address already stored as an item?"""
+        return self.conn.execute("SELECT 1 FROM items WHERE id = ?", (item_id(url),)).fetchone() is not None
+
+    # ---- conditional fetching -------------------------------------------- #
+    def get_http_state(self, url: str) -> dict:
+        row = self.conn.execute("SELECT * FROM http_state WHERE url = ?", (url,)).fetchone()
+        return dict(row) if row else {}
+
+    def set_http_state(self, url: str, etag: str, last_modified: str, content_hash: str) -> None:
+        self.conn.execute(
+            """INSERT INTO http_state (url, etag, last_modified, content_hash, updated)
+               VALUES (?, ?, ?, ?, ?)
+               ON CONFLICT(url) DO UPDATE SET etag = excluded.etag,
+               last_modified = excluded.last_modified, content_hash = excluded.content_hash,
+               updated = excluded.updated""",
+            (url, etag or "", last_modified or "", content_hash, now()),
+        )
+        self.conn.commit()
+
+    def clear_http_state(self) -> None:
+        self.conn.execute("DELETE FROM http_state")
         self.conn.commit()
 
     # ---- reads ----------------------------------------------------------- #

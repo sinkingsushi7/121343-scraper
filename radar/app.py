@@ -147,7 +147,7 @@ def create_app(cfg: dict | None = None) -> Flask:
 
     @app.post("/refresh")
     def refresh():
-        scrape.run_in_background(cfg, db)
+        scrape.run_in_background(cfg, db, force=request.form.get("force") == "1")
         return redirect(url_for("sources"))
 
     @app.get("/sources")
@@ -156,7 +156,9 @@ def create_app(cfg: dict | None = None) -> Flask:
         rows = []
         for src in cfg["source"]:
             name = src.get("name") or src.get("url") or src.get("query")
-            rows.append({**src, "name": name, "health": health.get(name)})
+            h = health.get(name)
+            rows.append({**src, "name": name, "health": h,
+                         "next": scrape.next_check(cfg, src, h.get("last_success") if h else None)})
         return render_template("sources.html", rows=rows)
 
     @app.get("/export.csv")

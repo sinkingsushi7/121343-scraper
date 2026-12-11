@@ -31,6 +31,18 @@ refresh_hours = 12      # background refresh while `python -m radar serve` runs 
 delay_seconds = 1.0     # pause between two requests to the same site
 respect_robots_txt = false  # true: skip pages a site's robots.txt asks bots to avoid
 people_file = "people.csv"
+arxiv_interval_seconds = 5   # least time between two arXiv API calls (arXiv asks for at least 3)
+
+# Don't fetch the same thing twice: each kind of source is checked at most
+# this often (hours). A source can override it with `min_hours = ...`.
+# `python -m radar scrape --force`, or "Fetch everything now" on the Sources
+# page, ignores these.
+[settings.min_hours]
+arxiv = 24        # arXiv announces new papers once a day
+rss = 6
+google_news = 6
+ical = 12
+html = 24
 
 # People: the directory of scholars lives in people.csv (open it in Excel or
 # Google Sheets). Anyone listed there who is mentioned in an item gets a badge.
