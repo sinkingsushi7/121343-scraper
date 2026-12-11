@@ -287,6 +287,15 @@ blocked them. The first run's **Sources** page shows any that fail. Fix their ad
 `enabled = false`. Stanford Law's event calendar is off, because the site answers automated requests to it with
 HTTP 403.
 
+## Journals and blogs
+
+`JOURNALS.md` lists 38 indexed journals and 29 related blogs in these fields, with links, descriptions, scope and
+indexing (SSCI, SCIE, ESCI, Scopus). The data is in `journals.csv` and `blogs.csv`; after editing them, run:
+
+```bash
+python tools/make_journals_md.py
+```
+
 ## Tests
 
 ```bash
@@ -313,7 +322,8 @@ radar/scrape.py        runs all sources, keeps what is relevant
 radar/app.py           the website (Flask)
 sources.toml           what to watch
 people.csv             the people directory
-tools/                 make_people_gs.py: copies people.csv into the Google version
+journals.csv, blogs.csv  journals and blogs; JOURNALS.md is made from them
+tools/                 make_people_gs.py: copies people.csv into the Google version; make_journals_md.py: writes JOURNALS.md
 apps-script/           the Google Apps Script version
 tests/                 tests for both versions
 ```
