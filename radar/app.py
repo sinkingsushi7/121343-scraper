@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import csv
 import io
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
+from urllib.parse import quote, urlencode
 
 from flask import Flask, Response, abort, redirect, render_template, request, url_for
 
@@ -173,28 +174,81 @@ def create_app(cfg: dict | None = None) -> Flask:
 
     @app.get("/calendar.ics")
     def calendar():
-        """Starred items with a date, for Google Calendar / Outlook / Apple Calendar."""
+        """Starred items with a date, as one calendar file. Download it and import
+        it into Google Calendar (Settings > Import & export), Outlook or Apple Calendar."""
         items = db.query(starred=True, upcoming=False, limit=5000)
-        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-        lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//LEAG Radar//EN",
-                 "X-WR-CALNAME:LEAG Radar (starred)"]
-        for it in items:
-            for field, label in (("deadline", "Deadline: "), ("event_date", "")):
-                if not it[field]:
-                    continue
-                d = it[field].replace("-", "")
-                lines += ["BEGIN:VEVENT", f"UID:{it['id']}-{field}@leag-radar",
-                          f"DTSTAMP:{stamp}", f"DTSTART;VALUE=DATE:{d}",
-                          "SUMMARY:" + _ics_escape(label + it["title"]),
-                          "URL:" + it["url"],
-                          "DESCRIPTION:" + _ics_escape(it["url"] + " " + (it["notes"] or "")),
-                          "END:VEVENT"]
-        lines.append("END:VCALENDAR")
-        return Response("\r\n".join(lines) + "\r\n", mimetype="text/calendar")
+        return _ics_response(items, "leag-radar-starred.ics")
 
+    @app.get("/item/<iid>/calendar.ics")
+    def item_calendar(iid: str):
+        """One item's deadline and event date, as a calendar file."""
+        it = db.get(iid)
+        if it is None:
+            abort(404)
+        return _ics_response([it], f"leag-radar-{iid}.ics")
+
+    app.jinja_env.globals["gcal_link"] = gcal_link
     return app
 
 
 def _ics_escape(s: str) -> str:
     return (s.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,")
              .replace("\n", "\\n"))[:900]
+
+
+def _description(it: dict) -> str:
+    parts = [it["url"]]
+    if it.get("location"):
+        parts.append("Where: " + it["location"])
+    if it.get("notes"):
+        parts.append("Notes: " + it["notes"])
+    if it.get("summary"):
+        parts.append(it["summary"][:500])
+    parts.append("Saved from LEAG Radar")
+    return "\n\n".join(parts)
+
+
+def _next_day(iso: str) -> str:
+    return (date.fromisoformat(iso) + timedelta(days=1)).strftime("%Y%m%d")
+
+
+def gcal_link(it: dict, field: str | None = None) -> str:
+    """A Google Calendar "add event" link, pre-filled. With field="deadline" or
+    "event_date" it is an all-day event on that date; without a date Google
+    Calendar opens the form so you can pick one."""
+    title = it["title"]
+    if field == "deadline":
+        title = "Deadline: " + title
+    params = {"action": "TEMPLATE", "text": title[:250], "details": _description(it)[:1500]}
+    if it.get("location"):
+        params["location"] = it["location"]
+    if field and it.get(field):
+        params["dates"] = it[field].replace("-", "") + "/" + _next_day(it[field])
+    return "https://calendar.google.com/calendar/render?" + urlencode(params, quote_via=quote)
+
+
+def _ics_response(items: list[dict], filename: str) -> Response:
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//LEAG Radar//EN",
+             "CALSCALE:GREGORIAN", "X-WR-CALNAME:LEAG Radar"]
+    for it in items:
+        for field, label in (("deadline", "Deadline: "), ("event_date", "")):
+            if not it.get(field):
+                continue
+            lines += ["BEGIN:VEVENT", f"UID:{it['id']}-{field}@leag-radar",
+                      f"DTSTAMP:{stamp}",
+                      f"DTSTART;VALUE=DATE:{it[field].replace('-', '')}",
+                      f"DTEND;VALUE=DATE:{_next_day(it[field])}",
+                      "SUMMARY:" + _ics_escape(label + it["title"]),
+                      "URL:" + it["url"],
+                      "DESCRIPTION:" + _ics_escape(_description(it))]
+            if it.get("location"):
+                lines.append("LOCATION:" + _ics_escape(it["location"]))
+            # Reminders: a week and a day before a deadline, a day before an event
+            for trigger in (["-P7D", "-P1D"] if field == "deadline" else ["-P1D"]):
+                lines += ["BEGIN:VALARM", "ACTION:DISPLAY", f"TRIGGER:{trigger}",
+                          "DESCRIPTION:" + _ics_escape(label + it["title"]), "END:VALARM"]
+            lines.append("END:VEVENT")
+    lines.append("END:VCALENDAR")
+    return Response("\r\n".join(lines) + "\r\n", mimetype="text/calendar",
+                    headers={"Content-Disposition": f"attachment; filename={filename}"})

@@ -38,6 +38,9 @@
   .add label { display:grid; gap:.2rem; }
   table { width:100%; border-collapse:collapse; background:#fff; font-size:.86rem; }
   td, th { text-align:left; padding:.35rem .5rem; border-bottom:1px solid var(--line); }
+  details.cal summary { cursor:pointer; color:var(--accent); font-size:.82rem; padding:.15rem .3rem; }
+  .calmenu { display:grid; gap:.25rem; padding:.4rem .6rem; margin-top:.3rem; background:#fff; border:1px solid var(--line); border-radius:8px; font-size:.85rem; }
+  #toast { display:none; position:fixed; bottom:1rem; left:50%; transform:translateX(-50%); background:var(--ink); color:#fff; padding:.6rem 1rem; border-radius:8px; font-size:.9rem; }
   .ok { color:#027a48; } .bad { color:#b42318; }
   .groups { display:flex; flex-wrap:wrap; gap:.4rem; margin-bottom:.8rem; }
   .groups button { border-radius:999px; } .groups button.on { background:var(--ink); color:#fff; }
@@ -77,7 +80,8 @@
       <label><input type="checkbox" id="onlyStarred" onchange="render()"> Starred</label>
       <label><input type="checkbox" id="showHidden" onchange="render()"> Show hidden</label>
     </div>
-    <p class="meta" id="meta">Loading…</p>
+    <p class="meta"><span id="meta">Loading…</span> ·
+      <a href="#" onclick="addAllStarred();return false">Add all starred to my Google Calendar</a></p>
     <ol id="items"></ol>
   </section>
 
@@ -135,6 +139,7 @@
     <table><thead><tr><th>Name</th><th>Last run</th><th>Found</th><th>Kept</th><th>Status</th></tr></thead><tbody id="srcRows"></tbody></table>
   </section>
 </main>
+<div id="toast"></div>
 <footer style="max-width:1000px;margin:0 auto;padding:1rem 1.25rem 2rem;color:#6b6b70;font-size:.8rem">
   Thank you to arXiv for use of its open access interoperability.
   Papers link to their pages on arXiv; arXiv does not endorse this site.</footer>
@@ -192,6 +197,10 @@ function load() {
   }).withFailureHandler(fail).getData();
 }
 
+function toast(msg) {
+  var t = document.getElementById('toast'); t.textContent = msg; t.style.display = 'block';
+  clearTimeout(t._h); t._h = setTimeout(function () { t.style.display = 'none'; }, 5000);
+}
 function fail(e) { alert(e.message || e); }
 
 function render() {
@@ -243,7 +252,7 @@ function render() {
       '<span class="muted">' + esc(it.source) + (it.published ? ' · ' + esc(it.published) : '') + '</span></div>' +
       (s ? '<p class="summary">' + esc(s.slice(0, 320)) + (s.length > 320 ? '…' : '') + '</p>' : '') +
       (it.notes ? '<p class="notes">📝 ' + esc(it.notes) + '</p>' : '') +
-      '<div class="actions">' +
+      '<div class="actions">' + calMenu(it) +
       '<button onclick="flag(\'' + it.id + '\',\'starred\',' + !Number(it.starred) + ')">' + (Number(it.starred) ? '★ Starred' : '☆ Star') + '</button>' +
       '<button onclick="flag(\'' + it.id + '\',\'hidden\',' + !Number(it.hidden) + ')">' + (Number(it.hidden) ? 'Unhide' : 'Hide') + '</button>' +
       '<button onclick="notes(\'' + it.id + '\')">Notes</button>' +
@@ -316,10 +325,39 @@ function renderGroups() {
   }).join('');
 }
 function pickGroup(g) { GROUP = GROUPS[g]; document.getElementById('kind').value = ''; renderGroups(); render(); }
+function nextDay(iso) {
+  var d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10).replace(/-/g, '');
+}
+function gcalLink(it, field) {
+  var title = (field === 'deadline' ? 'Deadline: ' : '') + it.title;
+  var details = [it.url, it.notes ? 'Notes: ' + it.notes : '', String(it.summary || '').slice(0, 500), 'Saved from LEAG Radar']
+    .filter(String).join('\n\n');
+  var q = 'action=TEMPLATE&text=' + encodeURIComponent(title.slice(0, 250)) + '&details=' + encodeURIComponent(details.slice(0, 1500));
+  if (field && it[field]) q += '&dates=' + it[field].replace(/-/g, '') + '/' + nextDay(it[field]);
+  return 'https://calendar.google.com/calendar/render?' + q;
+}
+function calMenu(it) {
+  var links = [];
+  if (it.deadline) links.push('<a target="_blank" rel="noopener" href="' + esc(gcalLink(it, 'deadline')) + '">Google Calendar link: deadline ' + esc(it.deadline) + '</a>');
+  if (it.event_date) links.push('<a target="_blank" rel="noopener" href="' + esc(gcalLink(it, 'event_date')) + '">Google Calendar link: event ' + esc(it.event_date) + '</a>');
+  if (!links.length) links.push('<a target="_blank" rel="noopener" href="' + esc(gcalLink(it)) + '">Google Calendar link (pick a date)</a>');
+  if (it.deadline || it.event_date) links.push('<a href="#" onclick="addCal(\'' + it.id + '\');return false">' +
+    (it.calendar_ids && it.calendar_ids !== '{}' ? '✓ In my calendar (update)' : 'Add straight to my Google Calendar, with reminders') + '</a>');
+  return '<details class="cal"><summary>📅 Add to calendar</summary><div class="calmenu">' + links.join('') + '</div></details>';
+}
+function addCal(id) {
+  google.script.run.withSuccessHandler(function (msg) { alert(msg); load(); }).withFailureHandler(fail).addToCalendar(id);
+}
+function addAllStarred() {
+  google.script.run.withSuccessHandler(function (msg) { alert(msg); load(); }).withFailureHandler(fail).addStarredToCalendar();
+}
 function find(id) { return DATA.items.filter(function (i) { return i.id === id; })[0]; }
 function flag(id, f, v) {
   find(id)[f] = v ? 1 : 0; render();
-  google.script.run.withFailureHandler(fail).setFlag(id, f, v);
+  google.script.run.withSuccessHandler(function (r) {
+    if (typeof r === 'string') { load(); toast(r); }
+  }).withFailureHandler(fail).setFlag(id, f, v);
 }
 function notes(id) {
   var it = find(id), n = prompt('Notes', it.notes || '');

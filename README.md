@@ -55,8 +55,8 @@ It comes in two versions. Both have the same features:
 - **Filters** by field, type, place, top institutions, people you follow, upcoming only, crossover only,
   starred, and free-text search. Shortcuts at the top switch between Events, Calls for papers, Courses,
   Fellowships, Positions, Degrees & prizes, and Reading. It sorts by best match, deadline, event date or newest.
-- **Lets you** star, hide or annotate items, and add items by hand. It exports CSV and gives a calendar feed
-  of your starred deadlines that you can subscribe to in Google Calendar.
+- **Lets you** star, hide or annotate items, add items by hand, export CSV, and **add deadlines and events to
+  Google Calendar** (see below).
 - Drops past events and closed calls. Waits between requests to the same site.
 
 ## How pages are fetched
@@ -72,6 +72,34 @@ It comes in two versions. Both have the same features:
   `respect_robots_txt = true` in `sources.toml`, or `respectRobotsTxt: true` in `Code.gs`. Some sites may also
   refuse automated requests outright (HTTP 403) or have terms limiting scraping. The Sources page shows any such
   refusal, and those sources are best switched off.
+
+## Adding to Google Calendar
+
+Every item with a date has a **📅 Add to calendar** menu. Deadlines are added as "Deadline: …".
+
+| | Local version | Google version |
+|---|---|---|
+| **Google Calendar link** | ✓ | ✓ |
+| **Add straight to my calendar** | | ✓ |
+| **Star to add** | | ✓ |
+| **Add all starred** | | ✓ |
+| **Calendar file (.ics)** | ✓ (one item, or all starred) | |
+
+- **Google Calendar link:** opens Google Calendar with the event filled in: title, date, link, notes and
+  location. You check it and press **Save**. It works without any setup.
+- **Add straight to my calendar:** the Google version runs in your own Google account, so it can create events
+  itself, without the Save step.
+  - Events go into a separate calendar called **LEAG Radar**, created the first time. You can show, hide or
+    recolour it on its own.
+  - Each event gets reminders: a week and a day before a deadline, and a day before an event.
+  - Adding the same item again updates its events instead of making duplicates.
+  - Change the calendar's name with `calendarName` in `Code.gs`.
+- **Star to add:** starring an item adds its dates to the calendar automatically. Turn this off with
+  `starAddsToCalendar: false` in `Code.gs`.
+- **Add all starred:** a link above the list puts every upcoming starred item in your calendar at once.
+- **Calendar file (.ics):** the file carries the same reminders. To import it, open Google Calendar's
+  **Settings › Import & export › Import**. Google Calendar can't subscribe to the local site, because the site
+  only exists on your computer.
 
 ## About LinkedIn
 
@@ -154,7 +182,9 @@ changes how often the site refreshes itself while it runs.
 To change the sources or people, edit the `SOURCES` and `PEOPLE` lists at the top of `Code.gs`. Apps Script stops
 any run after 6 minutes, so each run stops after 4½ minutes and the next run carries on from where it stopped.
 
-**Updating an existing copy:** paste in the new `Code.gs`, `Classify.gs` and `Index.html`, and add `People.gs`. Run `setup()` once more.
+**Updating an existing copy:** paste in the new `Code.gs`, `Classify.gs`, `Index.html` and `appsscript.json`, and
+add `People.gs` if you don't have it. Run `setup()` once more. This time Google also asks permission to manage your
+calendars, which adding to Google Calendar needs.
 Then use **Deploy › Manage deployments › Edit › New version**, so that the web app address stays the same.
 
 ## Adding or changing sources

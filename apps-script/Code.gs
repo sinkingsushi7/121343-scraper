@@ -15,6 +15,8 @@ var SETTINGS = {
   minScore: 1.0,
   maxAgeDays: 180,
   refreshHours: 6,      // 1, 2, 4, 6, 8 or 12
+  calendarName: 'LEAG Radar',   // events are added to this calendar (created if missing)
+  starAddsToCalendar: true,     // starring an item with a date adds it to the calendar
   respectRobotsTxt: false   // true: skip pages a site's robots.txt asks bots to avoid
 };
 
@@ -151,7 +153,7 @@ var SOURCES = [
 
 var COLUMNS = ['id', 'title', 'url', 'summary', 'source', 'kind', 'region', 'topics', 'deadline',
   'event_date', 'published', 'score', 'first_seen', 'last_seen', 'starred', 'hidden', 'manual',
-  'notes', 'title_key', 'prestige', 'people'];
+  'notes', 'title_key', 'prestige', 'people', 'calendar_ids'];
 var SOURCE_COLUMNS = ['name', 'last_run', 'ok', 'found', 'kept', 'message'];
 
 // ---------------------------------------------------------------------------
@@ -546,7 +548,91 @@ function getData() {
 
 function setFlag(id, flag, value) {
   if (['starred', 'hidden'].indexOf(flag) < 0) throw new Error('bad flag');
-  return updateRow_(id, function (r) { r[flag] = value ? 1 : 0; });
+  updateRow_(id, function (r) { r[flag] = value ? 1 : 0; });
+  if (flag === 'starred' && value && SETTINGS.starAddsToCalendar) {
+    try { return addToCalendar(id); } catch (e) { return String(e.message || e); }
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Google Calendar
+// ---------------------------------------------------------------------------
+function radarCalendar_() {
+  var cals = CalendarApp.getCalendarsByName(SETTINGS.calendarName);
+  if (cals.length) return cals[0];
+  return CalendarApp.createCalendar(SETTINGS.calendarName, {
+    summary: 'Deadlines and events saved from LEAG Radar', color: CalendarApp.Color.TEAL });
+}
+
+function calendarDescription_(it) {
+  return [it.url, it.location ? 'Where: ' + it.location : '', it.notes ? 'Notes: ' + it.notes : '',
+    String(it.summary || '').slice(0, 500), 'Saved from LEAG Radar'].filter(String).join('\n\n');
+}
+
+function dateFromIso_(iso) {
+  var p = String(iso).split('-');
+  return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));  // local midnight
+}
+
+/** Puts an item's deadline and event date in your "LEAG Radar" calendar, with
+ *  reminders a week and a day before a deadline and a day before an event.
+ *  Running it again for the same item updates the events instead of duplicating them. */
+function addToCalendar(id) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var ss = getSpreadsheet_(), store = loadItems_(ss), it = store.byId[id];
+    if (!it) throw new Error('Item not found');
+    var msg = addItemToCalendar_(radarCalendar_(), it);
+    saveItems_(ss, store);
+    return msg;
+  } finally { lock.releaseLock(); }
+}
+
+function addItemToCalendar_(cal, it) {
+  var ids = {};
+  try { ids = JSON.parse(it.calendar_ids || '{}'); } catch (e) { ids = {}; }
+  var added = [];
+  [['deadline', 'Deadline: '], ['event_date', '']].forEach(function (f) {
+    var iso = it[f[0]];
+    if (!iso) return;
+    var title = f[1] + it.title, day = dateFromIso_(iso), ev = null;
+    if (ids[f[0]]) { try { ev = cal.getEventById(ids[f[0]]); } catch (e) { ev = null; } }
+    if (ev) {
+      ev.setTitle(title);
+      ev.setAllDayDate(day);
+      ev.setDescription(calendarDescription_(it));
+    } else {
+      ev = cal.createAllDayEvent(title, day, { description: calendarDescription_(it), location: it.location || '' });
+      ev.removeAllReminders();
+      (f[0] === 'deadline' ? [7 * 24 * 60, 24 * 60] : [24 * 60]).forEach(function (m) { ev.addPopupReminder(m); });
+      ids[f[0]] = ev.getId();
+    }
+    added.push(f[1] ? 'deadline ' + iso : 'event ' + iso);
+  });
+  it.calendar_ids = JSON.stringify(ids);
+  if (!added.length) return 'No date on this item: use the Google Calendar link to pick one.';
+  return 'Added to your "' + SETTINGS.calendarName + '" calendar: ' + added.join(' and ');
+}
+
+/** Every starred item with a date, in one go. */
+function addStarredToCalendar() {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var ss = getSpreadsheet_(), store = loadItems_(ss), cal = radarCalendar_(), n = 0;
+    var today = new Date().toISOString().slice(0, 10);
+    store.rows.forEach(function (it) {
+      if (!Number(it.starred)) return;
+      var latest = [it.deadline, it.event_date].filter(String).sort().pop();
+      if (!latest || latest < today) return;
+      addItemToCalendar_(cal, it);
+      n++;
+    });
+    saveItems_(ss, store);
+    return n + ' starred item(s) are in your "' + SETTINGS.calendarName + '" calendar.';
+  } finally { lock.releaseLock(); }
 }
 
 function saveNotes(id, notes) {

@@ -77,3 +77,6 @@ ul.people { columns: 2; padding-left: 1.2rem; }
 .people-table td button { font-size: .8rem; padding: .1rem .5rem; }
 h3 { margin-top: 2rem; }
 .foot { max-width: 1000px; margin: 0 auto; padding: 1rem 1.25rem 2rem; color: var(--muted); font-size: .8rem; }
+.actions details.cal summary { color: var(--accent); }
+.calmenu { display: grid; gap: .25rem; padding: .4rem .6rem; margin-top: .3rem; background: #fff;
+  border: 1px solid var(--line); border-radius: 8px; font-size: .85rem; }

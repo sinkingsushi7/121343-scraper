@@ -94,3 +94,33 @@ test('arXiv goes through the API URL, capped at 100 results', () => {
   assert.strictEqual(arxiv.length, 3);
   assert.ok(ctx.SOURCES.every(s => !(s.url || '').includes('arxiv.org/api')));
 });
+
+test('adding to Google Calendar: all-day events, reminders, no duplicates', () => {
+  const made = [];
+  const cal = {
+    createAllDayEvent(title, day, opts) {
+      const ev = { id: 'ev' + made.length, title, day, opts, reminders: [],
+        getId() { return this.id; }, removeAllReminders() { this.reminders = []; },
+        addPopupReminder(m) { this.reminders.push(m); }, setTitle(t) { this.title = t; },
+        setAllDayDate(d) { this.day = d; }, setDescription(d) { this.opts.description = d; } };
+      made.push(ev); return ev;
+    },
+    getEventById(id) { return made.find(e => e.id === id) || null; }
+  };
+  const it = { title: 'AI & Law Conference', url: 'https://x.org', deadline: '2027-01-31', event_date: '2027-03-04',
+    summary: 'Two days', notes: '', location: 'Delhi', calendar_ids: '' };
+  const msg = ctx.addItemToCalendar_(cal, it);
+  assert.match(msg, /deadline 2027-01-31 and event 2027-03-04/);
+  assert.strictEqual(made.length, 2);
+  assert.strictEqual(made[0].title, 'Deadline: AI & Law Conference');
+  assert.deepStrictEqual(made[0].reminders, [10080, 1440]);
+  assert.deepStrictEqual(made[1].reminders, [1440]);
+  assert.strictEqual(made[0].day.getFullYear(), 2027);
+  assert.strictEqual(made[0].day.getMonth(), 0);
+  assert.strictEqual(made[0].day.getDate(), 31);
+  it.deadline = '2027-02-02';                 // date changed: same event is moved, not duplicated
+  ctx.addItemToCalendar_(cal, it);
+  assert.strictEqual(made.length, 2);
+  assert.strictEqual(made[0].day.getDate(), 2);
+  assert.match(ctx.addItemToCalendar_(cal, { title: 'x', url: 'u' }), /No date/);
+});

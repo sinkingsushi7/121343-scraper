@@ -396,3 +396,38 @@ def test_arxiv_calls_are_spaced(monkeypatch):
 def test_arxiv_only_through_api_type():
     with pytest.raises(ValueError, match="arxiv"):
         sources.fetch_source({"type": "rss", "url": "https://export.arxiv.org/api/query?x"}, None)
+
+
+# --------------------------------------------------------------- calendar --
+def test_google_calendar_links():
+    from radar.app import gcal_link
+    it = {"id": "x", "title": "Workshop on AI & Law", "url": "https://ex.org/w", "summary": "Two days.",
+          "notes": "apply early", "location": "NLU Delhi", "deadline": "2027-01-31", "event_date": "2027-03-04"}
+    q = urllib.parse.parse_qs(urllib.parse.urlsplit(gcal_link(it, "deadline")).query)
+    assert q["action"] == ["TEMPLATE"] and q["text"] == ["Deadline: Workshop on AI & Law"]
+    assert q["dates"] == ["20270131/20270201"]           # all-day, end date exclusive
+    assert "https://ex.org/w" in q["details"][0] and "apply early" in q["details"][0]
+    assert q["location"] == ["NLU Delhi"]
+    q2 = urllib.parse.parse_qs(urllib.parse.urlsplit(gcal_link(it, "event_date")).query)
+    assert q2["dates"] == ["20270304/20270305"] and q2["text"] == ["Workshop on AI & Law"]
+    q3 = urllib.parse.parse_qs(urllib.parse.urlsplit(gcal_link({**it, "deadline": None, "event_date": None})).query)
+    assert "dates" not in q3
+
+
+def test_calendar_files_and_buttons(tmp_path):
+    from radar.app import create_app
+    app = create_app({"settings": {"database": str(tmp_path / "c.db"),
+                                   "people_file": str(tmp_path / "none.csv")}, "source": []})
+    c = app.test_client()
+    c.post("/add", data={"title": "Conference on law, economics; and AI", "url": "https://ex.org/c",
+                         "deadline": f"{NEXT_YEAR}-01-31", "event_date": f"{NEXT_YEAR}-03-04"})
+    [it] = app.config["RADAR_DB"].query()
+    page = c.get("/").get_data(as_text=True)
+    assert "calendar.google.com/calendar/render?action=TEMPLATE" in page
+    assert f"/item/{it['id']}/calendar.ics" in page
+    ics = c.get(f"/item/{it['id']}/calendar.ics").get_data(as_text=True)
+    assert ics.count("BEGIN:VEVENT") == 2 and "TRIGGER:-P7D" in ics
+    assert f"DTEND;VALUE=DATE:{NEXT_YEAR}0201" in ics
+    assert "SUMMARY:Deadline: Conference on law\\, economics\\; and AI" in ics
+    c.post(f"/item/{it['id']}/star", data={"value": "1"})
+    assert c.get("/calendar.ics").headers["Content-Disposition"].startswith("attachment")

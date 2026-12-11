@@ -48,7 +48,7 @@
   {{ items|length }} shown · {{ counts.total }} stored · {{ counts.starred }} starred
   {% if status.last_summary %}· last refresh: {{ status.last_summary }}{% endif %}
   · <a href="{{ url_for('export_csv', **request.args) }}">CSV</a>
-  · <a href="{{ url_for('calendar') }}" title="Subscribe to this in your calendar app">Calendar of starred items</a>
+  · <a href="{{ url_for('calendar') }}" title="Download, then import into Google Calendar: Settings › Import & export">Starred dates as a calendar file</a>
 </p>
 
 {% if not items %}
@@ -80,6 +80,15 @@
     {% if it.summary %}<p class="summary">{{ it.summary[:320] }}{% if it.summary|length > 320 %}…{% endif %}</p>{% endif %}
     {% if it.notes %}<p class="notes">📝 {{ it.notes }}</p>{% endif %}
     <div class="actions">
+      <details class="cal">
+        <summary>📅 Add to calendar</summary>
+        <div class="calmenu">
+          {% if it.deadline %}<a href="{{ gcal_link(it, 'deadline') }}" target="_blank" rel="noopener">Google Calendar: deadline {{ it.deadline }}</a>{% endif %}
+          {% if it.event_date %}<a href="{{ gcal_link(it, 'event_date') }}" target="_blank" rel="noopener">Google Calendar: event {{ it.event_date }}</a>{% endif %}
+          {% if not it.deadline and not it.event_date %}<a href="{{ gcal_link(it) }}" target="_blank" rel="noopener">Google Calendar (pick a date)</a>{% endif %}
+          {% if it.deadline or it.event_date %}<a href="{{ url_for('item_calendar', iid=it.id) }}">Calendar file (.ics), with reminders</a>{% endif %}
+        </div>
+      </details>
       <form method="post" action="{{ url_for('item_action', iid=it.id, action='star') }}">
         <input type="hidden" name="value" value="{{ 0 if it.starred else 1 }}">
         <input type="hidden" name="next" value="{{ request.full_path }}">

@@ -97,12 +97,18 @@ class Fetcher:
             time.sleep(wait)
         try:
             resp = self.browser.open(url, timeout=TIMEOUT)
-            content = resp.read()
-            charset = resp.info().get_content_charset() if hasattr(resp.info(), "get_content_charset") else None
-            return Page(resp.geturl(), content, charset)
+            try:
+                content = resp.read()
+                info = resp.info()
+                charset = info.get_content_charset() if hasattr(info, "get_content_charset") else None
+                return Page(resp.geturl(), content, charset)
+            finally:
+                resp.close()
+                self.browser.clear_history()  # don't keep every page in memory
         except mechanize.RobotExclusionError:
             raise FetchError("The site's robots.txt asks bots not to fetch this page")
         except mechanize.HTTPError as e:
+            e.close()
             raise FetchError(f"The site answered HTTP {e.code}")
         except mechanize.URLError as e:
             reason = e.reason
